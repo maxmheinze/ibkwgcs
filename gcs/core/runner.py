@@ -43,7 +43,9 @@ class State:
 
 OFF_REASON = {"alt.sources": "no files chosen for the extra camera (Game settings › Extra cameras)",
               "alt": "this game has no extra camera (Game settings › Extra cameras)",
-              "goalie": "no goalies in this mode of play (Game settings › Rink and play): no expected goals"}
+              "goalie": "no goalies in this mode of play (Game settings › Rink and play): no expected goals",
+              "ball_main": "the ball data of this game comes from the second camera (old pipeline): "
+                           "these steps work on the main camera and would replace it"}
 
 
 def _enabled(step, settings):
@@ -53,6 +55,8 @@ def _enabled(step, settings):
         return True
     if step.when == "alt":             # second camera: on once anything of it is set for the game
         return bool(settings.get("alt"))
+    if step.when == "ball_main":       # ball made on the second camera: never redo it from the main one
+        return bool(settings.get("ball", True)) and settings.get("ball_camera", "main") != "alt"
     if step.when == "goalie":          # modes of play without goalies: no xG model for them
         from .settings import play
         return play(settings)["goalie"]
@@ -67,7 +71,8 @@ def _enabled(step, settings):
 def state(game, step, settings=None):
     settings = settings if settings is not None else game.settings()
     if not _enabled(step, settings):
-        return State(step.id, "off", reason=OFF_REASON.get(step.when, f"{step.when} is off for this game"))
+        why = step.when if step.when != "ball_main" or settings.get("ball", True) else "ball"
+        return State(step.id, "off", reason=OFF_REASON.get(why, f"{why} is off for this game"))
     run_mark = _running(game, step)
     if run_mark.exists():
         try:
@@ -192,7 +197,8 @@ def run(game, step_id, overwrite=False, log=print, **options):
         raise StepRefused(f"{step.title} is done by a person in the '{step.tool}' tool")
     settings = game.settings()
     if not _enabled(step, settings):
-        raise StepRefused(f"{step.title}: {step.when} is switched off for this game")
+        why = step.when if step.when != "ball_main" or settings.get("ball", True) else "ball"
+        raise StepRefused(f"{step.title}: " + OFF_REASON.get(why, f"{why} is switched off for this game"))
     if "compute" in step.needs and not hw.compute_installed():
         raise StepRefused(f"{step.title} needs the compute module (This computer > Install)")
     missing = [k for k in step.inputs if not game.exists(k)]

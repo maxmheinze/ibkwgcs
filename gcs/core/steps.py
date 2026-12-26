@@ -96,7 +96,7 @@ STEPS = [
     S("review_clips", "Review clips", "night", "render", ("video", "assign", "tracks"),
       ("review_clips",), func="gcs.ids.review_clips:run"),
     S("ball_detect", "Ball detection", "night", "compute", ("video", "periods"), ("ball_det",),
-      needs=("compute",), when="ball", func="gcs.ball.detect:run"),
+      needs=("compute",), when="ball_main", func="gcs.ball.detect:run"),
     # ---------------------------------------------------------------- check
     S("review_ids", "Check player IDs", "check", "person",
       ("assign", "thumbs", "tracks", "lineup"), ("review",), optional=("review_clips", "view"),
@@ -117,7 +117,7 @@ STEPS = [
     S("ball_finish", "Ball: path, passes, possession", "data", "quick",
       ("ball_det", "players", "clock", "rink_precise", "lineup", "shifts"),
       ("ball_path", "ball_flight", "ball_flight_events", "ball_events", "ball_players", "ball_lines",
-       "ball_teams"), when="ball", func="gcs.ball.finish:run", note="about 10 minutes for a one-hour game"),
+       "ball_teams"), when="ball_main", func="gcs.ball.finish:run", note="about 10 minutes for a one-hour game"),
     S("xg", "Expected goals", "data", "quick", ("shots",), ("xg",), when="goalie", func="gcs.shots.xg:apply_step"),
     S("shot_stats", "Shot numbers per player and per shot", "data", "quick",
       ("shots", "players", "clock"), ("shot_players", "shot_table"), optional=("shifts", "lineup", "flash"),

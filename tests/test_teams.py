@@ -147,6 +147,24 @@ class TestModes(Base):
         self.set(mode="3+1")
         self.assertNotEqual(runner.state(self.g, STEP["xg"]).status, "off")
 
+    def test_ball_from_second_camera(self):
+        """old October games: ball made on the second camera -> the main-camera ball steps are off
+        and refuse to run (they would replace the data)"""
+        from gcs.core import runner
+        from gcs.core.steps import BY_ID as STEP
+        self.assertNotEqual(runner.state(self.g, STEP["ball_finish"]).status, "off")
+        self.set(ball_camera="alt")
+        st = runner.state(self.g, STEP["ball_finish"])
+        self.assertEqual(st.status, "off")
+        self.assertIn("second camera", st.reason)
+        self.assertEqual(runner.state(self.g, STEP["ball_detect"]).status, "off")
+        with self.assertRaises(runner.StepRefused):
+            runner.run(self.g, "ball_finish", log=lambda *a: None)
+        self.set(ball_camera="main", ball=False)
+        self.assertIn("ball", runner.state(self.g, STEP["ball_finish"]).reason)
+        with self.assertRaises(settings.SettingsError):
+            self.set(ball_camera="side")
+
     def test_lineup_slots(self):
         from gcs.data.lineup import mode_slots
         self.assertEqual(mode_slots("4v4"), ["LW", "RW", "LD", "RD"])

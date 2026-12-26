@@ -38,7 +38,7 @@ from .core.config import Config
 from .core.layout import Game, create_game
 from .core.steps import BY_ID, STAGES, STEPS
 
-SYMBOL = {"done": "✓", "stale": "~", "ready": "›", "waiting": "·", "manual": "✎", "off": "-"}
+SYMBOL = {"done": "✓", "stale": "~", "ready": "›", "waiting": "·", "manual": "✎", "off": "-", "running": "▶"}
 
 
 def find_game(cfg, name):

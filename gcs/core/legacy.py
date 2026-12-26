@@ -139,8 +139,16 @@ def import_game(old, g, folder, config=None, log=print):
             write_json(game.path("fullgame"), {"segments": w["segments"], "source": "legacy import"})
     if fl and fl.get("game_id"):
         st["flash_game_id"] = fl["game_id"]
+    meta = Path(old) / "ball_work" / f"det_{g}_meta.json"     # October games: ball found on the second camera
+    if meta.exists() and json.loads(meta.read_text(encoding="utf-8")).get("alt"):
+        st["ball_camera"] = "alt"
     if src.get("clock"):
         st["fps"] = st.get("fps") or json.loads(src["clock"].read_text()).get("fps")
+    if not st.get("fps") and src.get("video"):      # games without an old Game Center export
+        try:
+            st["fps"] = game.probe("video")["fps"]
+        except Exception:                           # noqa: BLE001 (no ffprobe: leave it empty)
+            pass
     from ..video.lens import VERIFIED
     st["camera"] = VERIFIED[0]["id"] if st.get("fps") == 25 else VERIFIED[1]["id"]
     if st.get("fps") == 25:

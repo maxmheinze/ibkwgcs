@@ -18,6 +18,7 @@ color → the graphics; other minutes per period → the shifts).
 | Score (ours:theirs) | `score` | `5:3`; filled from Floorballflash or the match record entered by hand |
 | YouTube link | `youtube` | The full-game video on YouTube; goes into the Game Center file |
 | Ball data (switch) | `ball` | Off: the ball steps are skipped (no ball detector, or a game where it does not work) |
+| Ball camera | `ball_camera` | `main` (default) or `alt`: the ball data was made on the second camera with the old pipeline (October 2026 games; set by the legacy import). The ball steps are then off, because they work on the main camera and would replace it; the data itself is used as it is |
 
 ## Teams
 

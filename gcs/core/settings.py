@@ -15,6 +15,9 @@ game.json
   fps            frames per second of the game video
   flash_game_id, competition, youtube
   ball           true: ball steps run for this game
+  ball_camera    "main" (default) | "alt": the ball data was made on the second camera (old pipeline,
+                 October 2026 games). The Studio's ball steps work on the main camera only and
+                 would replace it, so they are off; the data itself stays in use
   undistort      how the video was straightened (prepare_video): balance, zoom, vpos,
                  rotate_deg, source_size [w, h] of the camera video (null = the profile's size)
   bench_edge     m from the front boards below which a position counts as the bench (shifts);
@@ -69,6 +72,7 @@ GAME_DEFAULTS = {
     "mode": "5+1",
     "main_camera": {"place": "side", "bench": "right"},
     "flash_us": None,
+    "ball_camera": "main",
 }
 
 # modes of play: field players per team, goalie, small goals
@@ -149,6 +153,8 @@ def check_game(g):
         errs.append("game: main camera place side / behind, bench left / right")
     if g.get("flash_us") not in (None, "home", "away"):
         errs.append("game: flash_us must be home or away")
+    if g.get("ball_camera", "main") not in ("main", "alt"):
+        errs.append("game: ball_camera must be main or alt")
     if g["fps"] is not None and not (isinstance(g["fps"], (int, float)) and 1 <= g["fps"] <= 240):
         errs.append("game: fps out of range")
     return errs

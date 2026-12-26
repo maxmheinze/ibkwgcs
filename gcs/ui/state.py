@@ -76,7 +76,7 @@ def game_info(g):
             pass
     return {"id": g.id, "uid": g.uid, "folder": str(g.dir), "date": s["date"], "title": s["title"],
             "score": s["score"], "opponent": s["opponent"], "camera": s["camera"], "fps": s["fps"],
-            "flash_game_id": s["flash_game_id"], "youtube": s["youtube"], "ball": s["ball"],
+            "flash_game_id": s["flash_game_id"], "youtube": s["youtube"], "ball": s["ball"], "ball_camera": s.get("ball_camera") or "main",
             "periods": s["periods"], "us": s["us"], "output": s["output"], "undistort": s.get("undistort"),
             "sources": s.get("sources") or [], "alt": s.get("alt"), "status": st, "have": have,
             "rink": s.get("rink"), "rink_dims": _dims(s), "mode": s.get("mode") or "5+1",
