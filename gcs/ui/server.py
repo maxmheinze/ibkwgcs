@@ -202,7 +202,9 @@ POST = {"clipfile_save": api_clipfile_save, "render_check": api_render_check, "r
         "pick": lambda b: {"path": pick.pick(b.get("kind", "folder"), b.get("title", "Choose"), b.get("default", ""))},
         "quit": lambda b: (shutdown(SERVER[0]), {"ok": True})[1] if SERVER else {"ok": False},
         "model": lambda b: api_model(b), "train_ids": lambda b: api_train_ids(b),
-        "install_compute": lambda b: api_install_compute(b)}
+        "install_compute": lambda b: api_install_compute(b),
+        "train_ball": lambda b: api_train_ball(b), "ball_use": lambda b: api_ball_use(b),
+        "ball_labels": lambda b: api_ball_labels(b), "ball_segments": lambda b: api_ball_segments(b)}
 
 
 def api_model(b):
@@ -231,6 +233,41 @@ def api_train_ids(b):
         raise ApiError("choose the games to learn from")
     return _machine_job("Train the identification network",
                         ["train-ids"] + [cli_game(g) for g in gs] + (["--fresh"] if b.get("fresh") else []))
+
+
+def api_train_ball(b):
+    gs = [find(x) for x in b.get("games") or []]
+    if not gs:
+        raise ApiError("choose the games with ball labels to learn from")
+    args = ["train-ball"] + [cli_game(g) for g in gs]
+    if b.get("minutes"):
+        args += ["--minutes", str(float(b["minutes"]))]
+    return _machine_job("Train the ball detector", args + (["--fresh"] if b.get("fresh") else []))
+
+
+def api_ball_use(b):
+    """use a trained ball detector (or the default one again)"""
+    if b.get("path"):
+        p = Path(b["path"])
+        if not p.is_file() or p.parent != CFG.models_dir:
+            raise ApiError("no such network")
+        CFG.set_model("ball", str(p))
+    else:
+        CFG.data.setdefault("models", {}).pop("ball", None)
+        CFG.save()
+    return {"ok": True}
+
+
+def api_ball_labels(b):
+    from ..ball import train as BT
+    return {"counts": BT.save_labels(find(b["game"]), b.get("labels") or {})}
+
+
+def api_ball_segments(b):
+    from ..ball import train as BT
+    g = find(b["game"])
+    new = BT.add_segments(g, int(b.get("count") or 20), b.get("mode") or "spread")
+    return {"added": len(new), **BT.page_data(g)}
 
 
 def api_install_compute(b):
@@ -331,7 +368,21 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(buf.tobytes())
                 return None
-            if u.path in ("/shots.html", "/grade.html", "/clip.html", "/clock.html", "/issues.html", "/help.html"):     # full-window editors
+            if u.path == "/api/ball_data":
+                from ..ball import train as BT
+                return self._send(200, BT.page_data(find(q["game"])))
+            if u.path == "/api/ball_frame":
+                from ..ball import train as BT
+                g, sid, i = find(q["game"]), int(q["s"]), int(q["i"])
+                if i == 0:
+                    nxt = [s_["id"] for s_ in BT.load(g)["segments"] if s_["id"] > sid][:1]
+                    if nxt:
+                        BT.prefetch(g, nxt[0])
+                fr = BT.segment_frames(g, sid)
+                if not 0 <= i < len(fr):
+                    raise ApiError("not found", 404)
+                return self._send(200, fr[i], "image/jpeg")
+            if u.path in ("/shots.html", "/grade.html", "/clip.html", "/clock.html", "/issues.html", "/help.html", "/ball.html"):     # full-window editors
                 return self._file(WEB / u.path.lstrip("/"), "text/html; charset=utf-8")
             if u.path.startswith("/assets/") or u.path.endswith((".js", ".css")):
                 p = (WEB / u.path.lstrip("/")).resolve()

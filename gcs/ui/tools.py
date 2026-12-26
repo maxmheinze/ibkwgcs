@@ -158,6 +158,11 @@ def board_get(game, q):
 
 def board_post(game, b):
     from ..clock import board as B
+    if b.get("kind") == "none":        # 0.7.0: no scoreboard in the picture: the person marks the stops
+        old = game.read_json("board_area") if game.exists("board_area") else {}
+        if old.get("kind") != "none":
+            game.write_json("board_area", {"kind": "none", "found": "person"})
+        return
     box = [int(x) for x in b["box"]]
     if b.get("test"):
         per = game.read_json("periods")["periods"]

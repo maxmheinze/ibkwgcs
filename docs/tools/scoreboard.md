@@ -11,6 +11,9 @@ timeouts and penalties ([Clock stops and goals](clock-stops.md)).
 
 Two kinds of boards: **digits** (score, period and clock readable) and **small panel** (only
 whether the clock runs; the score then comes from Floorballflash and the goals).
+No scoreboard in the picture (or one that can't be read, e.g. a TV screen): choose **No
+scoreboard in the picture** as the board type; you then mark the stops yourself in
+[Clock stops and goals](clock-stops.md#no-scoreboard-in-the-picture).
 
 ## GUI
 

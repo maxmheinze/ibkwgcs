@@ -58,6 +58,21 @@ it again: it continues where it stopped.
 
 Needs the [processing module](this-computer.md#processing-module) and the networks.
 
+**Your club's first game.** The run stops at a few points that later games pass by themselves:
+
+- **Color groups**: with no earlier game to compare to, the Studio can't tell which jersey color
+  group is your team, the opponent and the referees. Name the groups once in
+  [Color groups](tools/identification.md); from the next game on it recognizes them.
+- **Identification network**: there is none yet on a new computer. The run continues anyway:
+  the proposals then come only from the jersey-number readings, so [Check player IDs](tools/check-player-ids.md)
+  works more like labeling by hand. After checking this game, train a first network in
+  [This computer → Networks](this-computer.md#train-the-identification-network); the next games
+  get proposals for every player.
+- **Ball detector**: the default one was trained in one hall. If *Ball detection* finds the ball in
+  less than half of the frames, [improve it for your hall](this-computer.md#improve-the-ball-detector-for-your-hall).
+- **No scoreboard in the picture**: choose *No scoreboard in the picture* in
+  [Scoreboard](tools/scoreboard.md) and mark the clock stops by hand ([Clock stops](tools/clock-stops.md)).
+
 ## 5. Checks (1–2 hours, by you)
 
 In this order:

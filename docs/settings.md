@@ -17,6 +17,7 @@ color → the graphics; other minutes per period → the shifts).
 | Our side on Floorballflash | `flash_us` | `home` / `away`; asked by the [match record](tools/match-record.md) fetch when neither team has your team's name, then saved here |
 | Score (ours:theirs) | `score` | `5:3`; filled from Floorballflash or the match record entered by hand |
 | YouTube link | `youtube` | The full-game video on YouTube; goes into the Game Center file |
+| Game Center id | `gamecenter_id` | The game's id in the Game Center (a-z, 0-9, `_`, `-`); empty = `<our short>_<their short>_<date>`, e.g. `ibkw_drl_20261219`. Uploading a file with an id that is already there replaces that game |
 | Ball data (switch) | `ball` | Off: the ball steps are skipped (no ball detector, or a game where it does not work) |
 | Ball camera | `ball_camera` | `main` (default) or `alt`: the ball data was made on the second camera with the old pipeline (October 2026 games; set by the legacy import). The ball steps are then off, because they work on the main camera and would replace it; the data itself is used as it is |
 

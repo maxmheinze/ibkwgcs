@@ -41,6 +41,7 @@ def game_info(g):
             from ..ids.identify import missing_numbers, model_classes
             extra["ids_missing"] = missing_numbers(g)
             m = g.config.model("ids")
+            extra["ids_none"] = not (m and Path(m).exists())      # 0.7.0: proposals from number readings only
             if have.get("pred") and m and Path(m).exists():
                 extra["ids_outdated"] = Path(m).stat().st_mtime > g.path("pred").stat().st_mtime
         except Exception:      # noqa: BLE001
@@ -69,6 +70,11 @@ def game_info(g):
         extra["cameras"], extra["alt_active"] = cams, g.alt_active()
     except Exception:      # noqa: BLE001
         pass
+    try:                                      # 0.7.0: the id an upload gets when the field is empty
+        from ..publish.gamecenter import gc_id
+        extra["gamecenter_default"] = gc_id(g) if not s.get("gamecenter_id") else None
+    except Exception:      # noqa: BLE001
+        pass
     if have.get("color_groups"):
         try:
             extra["color_named"] = bool(g.read_json("color_groups").get("named"))
@@ -76,7 +82,7 @@ def game_info(g):
             pass
     return {"id": g.id, "uid": g.uid, "folder": str(g.dir), "date": s["date"], "title": s["title"],
             "score": s["score"], "opponent": s["opponent"], "camera": s["camera"], "fps": s["fps"],
-            "flash_game_id": s["flash_game_id"], "youtube": s["youtube"], "ball": s["ball"], "ball_camera": s.get("ball_camera") or "main",
+            "flash_game_id": s["flash_game_id"], "youtube": s["youtube"], "ball": s["ball"], "ball_camera": s.get("ball_camera") or "main", "gamecenter_id": s.get("gamecenter_id"),
             "periods": s["periods"], "us": s["us"], "output": s["output"], "undistort": s.get("undistort"),
             "sources": s.get("sources") or [], "alt": s.get("alt"), "status": st, "have": have,
             "rink": s.get("rink"), "rink_dims": _dims(s), "mode": s.get("mode") or "5+1",
@@ -110,5 +116,22 @@ def build(cfg, light=False):
             "files": {k: {"zone": z, "path": p} for k, (z, p) in FILES.items()},
             "lenses": lenses(cfg), "system": hw.summary(), "models": models(cfg),
             "can_install": bool(__import__("gcs.core.install", fromlist=["uv"]).uv()) or hw.compute_installed(),
-            "games": [game_info(g) for g in cfg.games()]})
+            "games": [game_info(g) for g in cfg.games()], "ball_train": ball_train(cfg)})
     return data
+
+
+def ball_train(cfg):
+    """0.7.0, This computer > Networks: ball labels per game and the trainings so far"""
+    from ..ball import train as BT
+    out = {"labels": {}, "reports": [], "scratch": BT.RECOMMEND_SCRATCH, "tune": BT.RECOMMEND_TUNE}
+    try:
+        for g in cfg.games():
+            if g.exists("ball_labels"):
+                out["labels"][g.id] = BT.counts(g)
+        cur = str(cfg.model("ball"))
+        out["reports"] = [{k: r.get(k) for k in ("network", "made", "minutes", "fresh", "labeled_frames", "games",
+                                                 "compare", "better", "exists")} | {"in_use": r.get("network") == cur}
+                          for r in BT.reports(cfg)[:8]]
+    except Exception:      # noqa: BLE001
+        pass
+    return out

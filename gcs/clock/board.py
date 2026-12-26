@@ -550,7 +550,8 @@ def find_area_step(game, log=print, **_):
         if pb:
             box, kind = pb, "panel"
     if kind is None:
-        raise BoardError("scoreboard not found: mark it in the scoreboard tool (Tools > Clock stops and goals)")
+        raise BoardError("scoreboard not found: mark it in Tools > Scoreboard reading > Mark, or choose "
+                         "\"No scoreboard in the picture\" there")
     out = {"kind": kind, "box": [int(v) for v in box], "found": "auto", "led": led, **extra}
     p = game.path("board_area")
     p.parent.mkdir(parents=True, exist_ok=True)

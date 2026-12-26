@@ -5,6 +5,16 @@ Download the installer for your system from the
 top, the files are under *Assets*. To update, install the new version over the old one; your
 games and settings stay. What changed: [CHANGELOG](../CHANGELOG.md).
 
+## What computer you need
+
+| Work | Computer |
+|---|---|
+| Processing a game (detection, tracking, identification, ball; the overnight run) | An **Apple Silicon Mac** (M1 or newer) or a PC with an **NVIDIA graphics card**. A 4K game takes 4–6 hours. Without one of these, detection runs on the processor: about **30 hours** per game, so in practice not usable |
+| Checks, shot tagging, clip editing, exports, graphics | Any recent Mac, Windows or Linux computer (video exports are faster with a graphics card, but work without) |
+| Disk space | 30–60 GB per 4K game (camera files, straightened video, viewing copy, caches); an external disk is fine |
+
+Training the networks (*This computer → Networks*) needs the same GPU as processing.
+
 ## Mac (Apple Silicon or Intel)
 
 1. Open `IBKW-Game-Center-Studio-<version>-mac-arm64.dmg` (Intel Macs: `-mac-x86_64.dmg`).

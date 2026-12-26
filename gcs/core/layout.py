@@ -86,6 +86,7 @@ FILES = {
     "shift_players": ("data", "data/shift_players.csv"),
     # ball
     "ball_det": ("data", "ball/det.csv.gz"),
+    "ball_labels": ("data", "ball/labels.json"),     # 0.7.0: ball labels for training the detector
     "ball_path": ("data", "ball/path.csv"),
     "ball_flight": ("data", "ball/flight.csv"),
     "ball_flight_events": ("data", "ball/flight_events.csv"),

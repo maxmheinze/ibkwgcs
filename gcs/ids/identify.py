@@ -245,18 +245,28 @@ def features(net, x):
 
 
 # ---------------------------------------------------------------- predict
+def readings_only_classes(game):
+    """0.7.0, no identification network on this computer: the lineup's numbers + 00 (opponent) + rr"""
+    from ..data import lineup as LU
+    nums = LU.numbers(LU.load(game.path("lineup"))) if game.exists("lineup") else []
+    return [str(n) for n in nums] + ["00", "rr"]
+
+
 def predict_step(game, model=None, save_crops=True, log=print, **_):
+    fps = game_fps(game)
+    a, idx = crops_of(game)
+    t0 = time.time()
+    path = Path(model) if model else game.config.model("ids")
+    if not path or not Path(path).exists():          # 0.7.0: no network yet -> readings + automatic labels
+        return _readings_only(game, idx, fps, save_crops, log, t0)
     import torch
     dev = device()
-    ck = torch.load(model or game.config.model("ids"), map_location="cpu", weights_only=False)
+    ck = torch.load(path, map_location="cpu", weights_only=False)
     classes = ck["classes"]
     net, head = net_and_head(dev, len(classes), ck)
     net.eval()
-    fps = game_fps(game)
-    a, idx = crops_of(game)
     B = 512
     lp = np.zeros((len(a), len(classes)), np.float32)
-    t0 = time.time()
     with torch.inference_mode():
         for s in range(0, len(a), B):
             x = a[s:s + B]
@@ -312,6 +322,52 @@ def predict_step(game, model=None, save_crops=True, log=print, **_):
         np.save(game.out("crop_lp"), lp.astype(np.float16))
         game.path("crop_lp").with_suffix(".json").write_text(json.dumps({"classes": net_classes}), encoding="utf-8")
     log(f"{len(d)} tracks identified ({time.time() - t0:.0f} s)")
+    return d
+
+
+def _readings_only(game, idx, fps, save_crops, log, t0):
+    """proposals without a network: clear jersey-number readings (our colors) and the automatic labels
+    (opponents 00, referees rr, goalies at the goals); every other track stays unsure, so the ID check
+    works as hand labeling. Its checked labels then train the first network (This computer > Networks)."""
+    classes = readings_only_classes(game)
+    log("no identification network on this computer: proposals come only from the jersey-number readings "
+        "and the automatic labels; train a network in This computer > Networks for better ones")
+    cix = {c: k for k, c in enumerate(classes)}
+    named, votes = number_named(reads_of(game), [c for c in classes if c not in ("00", "rr")])
+    us = None
+    if game.exists("team"):
+        tm = pd.read_csv(game.path("team")).set_index("track_id").team
+        us = set(tm.index[tm == "us"])
+        votes = {t: v for t, v in votes.items() if t in us}
+    ps = {}
+    if game.exists("pseudo"):
+        pdf = pd.read_csv(game.path("pseudo"), dtype={"pseudo": str})
+        ps = {int(t): str(v) for t, v in zip(pdf.track_id, pdf.pseudo.fillna("")) if str(v) in cix}
+    rows, probs = [], []
+    for t, ix in idx.groupby("track_id").indices.items():
+        s_ = np.zeros(len(classes))
+        if us is not None and t in us and "rr" in cix:
+            s_[cix["rr"]] = -5.0
+        if t in ps:
+            s_[cix[ps[t]]] += 4.0
+        if t in votes and votes[t][0] in cix:
+            num, share, w = votes[t]
+            s_[cix[num]] += 2.0 * min(w, 3) * share + 2.0
+        p = np.exp(s_ - s_.max())
+        p /= p.sum()
+        probs.append(p.astype(np.float32))
+        o = np.argsort(-p)
+        rows.append((t, classes[o[0]], round(float(p[o[0]]), 4), classes[o[1]], round(len(ix) * 5 / fps, 1)))
+    d = pd.DataFrame(rows, columns=["track_id", "pred", "conf", "second", "seconds"])
+    d.to_csv(game.out("pred"), index=False)
+    np.savez(game.out("pred_probs"), track_id=d.track_id.to_numpy(), classes=np.array(classes),
+             p=np.stack(probs) if probs else np.zeros((0, len(classes)), np.float32))
+    np.save(game.out("crop_lp"), np.zeros((len(idx), len(classes)), np.float16))   # no per-crop opinion
+    game.path("crop_lp").with_suffix(".json").write_text(json.dumps({"classes": classes, "readings_only": True}),
+                                                         encoding="utf-8")
+    sure = int((d.conf >= 0.5).sum())
+    log(f"{len(d)} tracks: {sure} with a proposal from readings / automatic labels, the rest unsure "
+        f"({time.time() - t0:.0f} s)")
     return d
 
 

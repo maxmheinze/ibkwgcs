@@ -42,6 +42,12 @@ Naming the color groups needs the app window.
 
 ## Tips
 
+- **No identification network yet** (a new computer, your club's first game): the run continues
+  and proposes players only from clear jersey-number readings; tracks without a clear reading stay
+  `?`. Check the game, then train a network in
+  [This computer](../this-computer.md#train-the-identification-network) and run
+  *Identification network* and *Proposal per track* again for the next games.
+
 - New players are only recognized after the network was trained with a checked game they played
   in ([This computer](../this-computer.md#train-the-identification-network)). Until then their
   tracks are proposed as somebody else or `?`; the number reading helps.

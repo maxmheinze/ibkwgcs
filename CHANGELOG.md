@@ -5,6 +5,19 @@ Newest first. Install or update: download the installer for your system from the
 (Mac: drag the app to Applications and replace it). Your games and settings stay. Videos made
 earlier are not changed: export again to get a new behavior.
 
+## 0.7.0 (2026-12-27)
+
+**For clubs starting from zero**
+
+- **Ball detector for your hall**: the default ball detector is downloaded the first time Ball detection runs (like the player detector). This computer › Networks › **Improve the ball detector for your hall**: label the ball in short pieces of your games in a new labeling window (pieces spread over the game and around shots, or where the current detector struggles), then **Train** (20 minutes from the current detector, or **Start from scratch**, 40 minutes). The new detector is compared with the current one on labeled frames it never saw and is only used when you press **Use this network**. Labels are saved in the game folder and travel with an exported game. CLI: `gcs train-ball`. The quality report points here when few frames have a ball.
+- **All network training is now in This computer › Networks.** Tools › Player identification only shows hints with a link there (a lineup number the network doesn't know, no network yet).
+- **No identification network yet**: the overnight run no longer stops. Proposals then come from clear jersey-number readings and the automatic labels (opponents, referees, goalies); Check player IDs works like labeling by hand. Train the first network from the checked game afterwards.
+- **No scoreboard in the picture**: new choice in Tools › Scoreboard. The clock runs through each period; mark the stops in Clock stops and goals (S / R keys, goals and penalties of the match record as jump targets).
+- **Game Center site** (Media export): your own static Game Center for any web space (GitHub Pages, a club website). Neutral design, your team's name and color, no login or edit server. Export each game into the same folder; see the docs.
+- **Game Center id** from the game settings' abbreviations and date, e.g. `ibkw_drl_20261219`, so a return game doesn't replace the first one. Game settings › Game shows the id that will be used. Existing games keep their id when it is set in the game settings.
+- The "Game Center · stats powered by" line and the club logo on game cards only for the team the app was made for.
+- Docs: what computer you need (Installation), your club's first game (Processing a new game).
+
 ## 0.6.2 (2026-12-26)
 
 - **Games whose ball data comes from the second camera** (the October 2026 games, made with the old pipeline): the ball steps are now off for them, with the reason shown. They work on the main camera only and replaced the good ball data with an almost empty result. New game setting `ball_camera` (`main` / `alt`); the legacy import sets it by itself. Game settings › Game shows a note for such a game.

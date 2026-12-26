@@ -47,6 +47,16 @@ def clock_frame(clock, period, game_s, fps):
             return int(round(f0 + (game_s - t0) * fps))
     return None
 
+def us_color(st, config):
+    """our color for the page (0.7.0): set in the game settings, or the team default for the team
+    the app was made for; None = the page's neutral color"""
+    from ..core.settings import TEAM
+    c = (st.get("us") or {}).get("color")
+    if c:
+        return c
+    return TEAM["color"] if us_names(st, config)[1] == TEAM["short"] else None
+
+
 def summary(data, goalies):
     """small per-game totals for the season page (team, players, goalies)"""
     ev, shifts = data["events"], data["shifts"]
@@ -104,7 +114,8 @@ def summary(data, goalies):
         for n, q in players.items():
             q.update(bp.get(n, {}))
     us, them = (int(x) for x in data["score"].split(":"))
-    return {"game": data["game"], "date": data["date"], "them": data["them"], "title": data["title"],
+    return {"game": data["game"], "date": data["date"], "us": data.get("us"), "us_color": data.get("us_color"),
+            "them": data["them"], "title": data["title"],
             "them_color": data["them_color"], "comp": data.get("comp"), "score": data["score"],
             "result": "W" if us > them else "L" if us < them else "D", "team": team, "players": players}
 
@@ -270,7 +281,8 @@ def build(game, step_s=0.1, names=True, ball=True, youtube=None):
         "game": gc_id(game), "title": st.get("title") or f"{flash.get('home')} – {flash.get('away')}",
         "date": st.get("date") or flash.get("date"),
         "flash": {k: flash.get(k) for k in ("game_id", "competition", "venue", "time", "home", "away") if flash.get(k)},
-        "us": us_names(st, game.config)[1], "them": st["opponent"]["short"], "them_color": st["opponent"]["color"],
+        "us": us_names(st, game.config)[1], "us_color": us_color(st, game.config),
+        "them": st["opponent"]["short"], "them_color": st["opponent"]["color"],
         "youtube": youtube_id(youtube or st.get("youtube")), "fps": fps, "step": step,
         "segments": segs or default_segments(clock, fps), "periods": periods,
         "score": f"{n_us}:{n_them}", "players": players, "own": own_n, "stats": stats,
@@ -298,15 +310,21 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")     # the Game Center server's
 
 
 def gc_id(game):
-    """#36: the game's Game Center id: setting gamecenter_id, else ibk_<opponent short> (the old
-    files' ids: ibk_drh, ibk_cro ...); never the folder name"""
+    """#36: the game's Game Center id: setting gamecenter_id, else <our short>_<their short>_<date>
+    from the game settings (e.g. ibkw_drl_20261219; the date keeps a second game against the same
+    team apart). Games uploaded before 0.7.0 used ibk_<their short>: their folders keep it in
+    gamecenter_id so a new upload replaces the old one. Never the folder name."""
     st = game.settings()
     gid = st.get("gamecenter_id")
     if not gid:
-        short = re.sub(r"[^a-z0-9]", "", str((st.get("opponent") or {}).get("short") or "").lower()
-                       .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue"))
-        gid = f"ibk_{short}" if short and short != "opp" else \
-            f"ibk_{(st.get('date') or '').replace('-', '')}" if st.get("date") else game.uid
+        def slug(v):
+            return re.sub(r"[^a-z0-9]", "", str(v or "").lower().replace("ä", "ae").replace("ö", "oe")
+                          .replace("ü", "ue"))
+        ours = slug(us_names(st, game.config)[1]) or "us"
+        theirs = slug((st.get("opponent") or {}).get("short"))
+        date = (st.get("date") or "").replace("-", "")
+        parts = [ours] + ([theirs] if theirs and theirs != "opp" else []) + ([date] if date else [])
+        gid = "_".join(parts) if len(parts) > 1 else game.uid
     gid = str(gid).lower()
     if not ID_RE.match(gid):
         raise ValueError(f"Game Center id {gid!r} is not valid (a-z, 0-9, _ and -; set it in Game settings)")

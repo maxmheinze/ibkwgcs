@@ -205,9 +205,10 @@ def draw(c, D, summary, T, date, subtitle=None):
     if LOGO is not None:
         ax.imshow(LOGO, extent=(40, 200, H - 210, H - 50), zorder=5)
         x = 232
-    text(ax, W - 40, H - 54, "IBKW GAME CENTER", 21, "Bold", LIGHT, ha="right", alpha=0.9)
-    text(ax, W - 40 - width("IBKW GAME CENTER", 21, "Bold") - 8, H - 54, T["powered"], 21,
-         "Regular", LIGHT, ha="right", alpha=0.75)
+    if LOGO is not None:      # 0.7.0: our branding only with our logo (IBKW, logo switch on)
+        text(ax, W - 40, H - 54, "IBKW GAME CENTER", 21, "Bold", LIGHT, ha="right", alpha=0.9)
+        text(ax, W - 40 - width("IBKW GAME CENTER", 21, "Bold") - 8, H - 54, T["powered"], 21,
+             "Regular", LIGHT, ha="right", alpha=0.75)
     ours, theirs = s["score"].split(":")
     sc = f"{ours}:{theirs}"
     text(ax, x, H - 165, D.us_short, 54, "Bold", "white")

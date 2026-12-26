@@ -37,7 +37,8 @@ list (`gcs games` shows them; the short name is the folder name).
 | `gcs model` | The networks this computer uses and whether they are there |
 | `gcs model <detector\|ids\|ball> <file>` | Use this file for that network |
 | `gcs model <detector\|ids\|ball> --default` | Back to the file in the models folder |
-| `gcs train-ids <game> [<game> ...] [--iters 3000] [--fresh] [--dest file.pt]` | Train a new identification network from games whose IDs were checked ([details](this-computer.md#train-the-identification-network)) |
+| `gcs train-ids <game> [<game> ...] [--iters 3000] [--fresh] [--dest file.pt]` | Train a new identification network from checked games or clear number readings ([details](this-computer.md#train-the-identification-network)) |
+| `gcs train-ball <game> [<game> ...] [--minutes 20] [--fresh] [--dest file.pt]` | Train a new ball detector from the games' ball labels; compared with the current one, not used until `gcs model ball <file>` ([details](this-computer.md#improve-the-ball-detector-for-your-hall)) |
 | `gcs lenses [text]` | Camera profiles, searchable (`gcs lenses action 6`); the id is in brackets |
 | `gcs lens-import <file>` | Add a Gyroflow lens profile (`.json`) |
 

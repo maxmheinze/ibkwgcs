@@ -267,9 +267,10 @@ def output_style(g, team=TEAM, config=None):
         lum = 0.2126 * r + 0.7152 * gg + 0.0722 * b
         pal = {**pal, "color": own, "text_color": "#1a1a1a" if lum > 0.55 else "#f2f2f2"}
     logo = None
-    if g["output"].get("logo", True) and team.get("logo"):
-        logo = Path(__file__).resolve().parents[1] / "assets" / team["logo"]
     name, short = us(g, config)
+    ours = short == TEAM_DEFAULTS["short"] and name == TEAM_DEFAULTS["name"]     # 0.7.0: the IBKW logo only for IBKW
+    if g["output"].get("logo", True) and team.get("logo") and ours:
+        logo = Path(__file__).resolve().parents[1] / "assets" / team["logo"]
     return {**pal, "logo": logo, "name": name, "short": short}
 
 

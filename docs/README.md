@@ -58,7 +58,7 @@ In the app window: **Media export** in the top bar.
 | [Single clip](exports/single-clip.md) | One clip, 16:9 or 9:16 |
 | [Share graphics](exports/share-graphics.md) | Cards per line, team cards, heatmaps, ball and shot cards |
 | [Tables](exports/tables.md) | CSV tables: shifts, shots, ball |
-| [Game Center file](exports/gamecenter.md) | The upload file for gamecenter.ibkw.at |
+| [Game Center file and site](exports/gamecenter.md) | The upload file for a Game Center with an edit server, or your own static Game Center site |
 | [Tracking preview](exports/preview.md) | A short video with every tracked box, to check the tracking |
 
 ## Words used here

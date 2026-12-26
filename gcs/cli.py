@@ -25,6 +25,8 @@ this machine's game list.
     gcs model [detector|ids|ball] [<file> | --default]
                                             the networks this machine uses
     gcs train-ids <game> [<game> ...]       a new identification network from checked games
+    gcs train-ball <game> [<game> ...] [--minutes M] [--fresh]
+                                            a new ball detector from the games' ball labels
     gcs install-compute                     install the processing module (PyTorch, detectors)
 """
 import argparse
@@ -157,6 +159,11 @@ def main(argv=None):
     p.add_argument("--iters", type=int, default=3000)
     p.add_argument("--fresh", action="store_true", help="start from OSNet, not from the current team network")
     p.add_argument("--dest", help="where to save it (default: models folder, ids_<date>.pt)")
+    p = sub.add_parser("train-ball", help="a new ball detector from the games' ball labels")
+    p.add_argument("games", nargs="+")
+    p.add_argument("--minutes", type=float, help="training time (default 20, from scratch 40)")
+    p.add_argument("--fresh", action="store_true", help="from scratch, not from the current ball detector")
+    p.add_argument("--dest", help="where to save it (default: models folder, ball_<date>.pt)")
     sub.add_parser("install-compute", help="install the processing module (PyTorch, Ultralytics, EasyOCR)")
     a = ap.parse_args(argv)
     cfg = Config()
@@ -333,10 +340,16 @@ def main(argv=None):
                 cfg.set_model(a.name, a.file)
         for n in ([a.name] if a.name else MODEL_FILES):
             p_ = cfg.model(n)
-            print(f"{n:<9} {p_}  {'' if p_.exists() else '(missing' + (': downloaded on first use)' if n == 'detector' else ')')}")
+            print(f"{n:<9} {p_}  {'' if p_.exists() else '(missing' + (': downloaded on first use)' if n in ('detector', 'ball') else ')')}")
     elif a.cmd == "train-ids":
         from .ids import identify
         identify.train_games([find_game(cfg, x) for x in a.games], cfg, dest=a.dest, iters=a.iters, fresh=a.fresh)
+    elif a.cmd == "train-ball":
+        from .ball import train as BT
+        r = BT.train(cfg, [find_game(cfg, x) for x in a.games], minutes=a.minutes, fresh=a.fresh, dest=a.dest)
+        print("better than the current one on the held-out frames" if r["better"] else
+              "NOT better than the current one on the held-out frames")
+        print(f"to use it: gcs model ball {r['network']}")
     elif a.cmd == "install-compute":
         from .core import install
         install.compute()

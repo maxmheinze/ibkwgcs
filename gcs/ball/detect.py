@@ -86,11 +86,48 @@ def spans_of(game, mode, pad_frames):
     return [[p_["start_frame"], p_["end_frame"]] for p_ in game.read_json("periods")["periods"]]
 
 
+# 0.7.0: the default ball detector (trained on IBKW's games), downloaded on first use like the
+# player detector; a release asset of its own so it doesn't change with every app version
+DEFAULT_URL = "https://github.com/maxmheinze/ibkwgcs/releases/download/models-1/ball.pt"
+
+
+class NoBallNetwork(RuntimeError):
+    pass
+
+
+def network(cfg, log=print):
+    """path of the ball detector to use; the default one is downloaded once when it is missing"""
+    p = cfg.model("ball")
+    if p.exists():
+        return p
+    if (cfg.data.get("models") or {}).get("ball"):
+        raise NoBallNetwork(f"the chosen ball detector is missing ({p}): choose another one in This computer > "
+                            f"Networks, or go back to the default")
+    import urllib.request
+    log(f"downloading the default ball detector ({DEFAULT_URL})")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".part")
+    try:
+        req = urllib.request.Request(DEFAULT_URL, headers={"User-Agent": "Game-Center-Studio"})
+        with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as fh:
+            while True:
+                b = r.read(1 << 20)
+                if not b:
+                    break
+                fh.write(b)
+        tmp.replace(p)
+    except Exception as e:      # noqa: BLE001
+        tmp.unlink(missing_ok=True)
+        raise NoBallNetwork(f"no ball detector on this computer and the download failed ({e}). Choose a file or "
+                            f"train one in This computer > Networks, or switch Ball data off in the game settings")
+    return p
+
+
 def run(game, model=None, pad=3.0, chunk=1500, periods=False, limit=None, dest=None, log=print, **_):
     torch, nn, F = _torch()
     d = hw.device()
     dev = torch.device(d if d in ("mps", "cuda") else "cpu")
-    ck = torch.load(model or game.config.model("ball"), map_location="cpu", weights_only=False)
+    ck = torch.load(model or network(game.config, log), map_location="cpu", weights_only=False)
     net = build_net()
     net.load_state_dict(ck["state"])
     net.to(dev).eval()

@@ -34,7 +34,9 @@ def run(game, dest=None, force=False, min_stop=None, tick_bias=0.5, threshold=No
     area = json.loads(game.path("board_area").read_text(encoding="utf-8")) if game.exists("board_area") else None
     period_s = 60.0 * st["periods"]["minutes"]
     B.LED = (area or {}).get("led", "green")
-    if area is None or area["kind"] == "digits":
+    if area is not None and area["kind"] == "none":
+        res = no_board(game, periods, period_s, log)
+    elif area is None or area["kind"] == "digits":
         res = digits(game, video, periods, area, st, min_stop or 2.0, period_s, log)
     else:
         res = panel(game, video, periods, area, min_stop or 5.0, tick_bias, threshold, start_seconds,
@@ -48,6 +50,22 @@ def run(game, dest=None, force=False, min_stop=None, tick_bias=0.5, threshold=No
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(res, indent=1), encoding="utf-8")
     log(f"saved {out}")
+    return res
+
+
+def no_board(game, periods, period_s, log):
+    """0.7.0: no scoreboard in the picture: a first clock that runs from each period's start and stops
+    by itself at the period length; the person marks the real stops in the clock tool"""
+    from ..core.settings import game_fps
+    from .edit import build
+    fps = float(game_fps(game))
+    res = build({}, [{"start_frame": q["start_frame"], "end_frame": q["end_frame"],
+                      "events": [{"f": q["start_frame"], "kind": "run"}]} for q in periods], fps, False, period_s)
+    res.pop("edited_by", None)
+    res.update({"reader": "none", "reviewed": False,
+                "warnings": ["no scoreboard in the picture: the clock runs through each period until you mark "
+                             "its stops in Tools > Clock stops and goals"]})
+    log("no scoreboard: the clock runs through each period; mark the stops in Tools > Clock stops and goals")
     return res
 
 

@@ -107,7 +107,10 @@ def check_clock(game):
         lvl = OK if (own, opp) == want else BAD
         out.append(("Clock", "Goals found / result", f"{own}:{opp} / {score}", lvl,
                     "" if lvl == OK else "open Clock stops and goals"))
-    if not c.get("reviewed"):
+    if c.get("reader") == "none" and not c.get("reviewed"):     # 0.7.0: no scoreboard: every stop is marked by hand
+        out.append(("Clock", "No scoreboard in the picture", "stops not marked yet", BAD,
+                    "mark every stop (goals, timeouts, penalties) in Clock stops and goals"))
+    elif not c.get("reviewed"):
         out.append(("Clock", "Stops checked", "not yet", LOOK, "open Clock stops and goals"))
     return out
 
@@ -121,7 +124,8 @@ def check_ball(game):
     k = _in_periods(f, per).sum() / max(n, 1)
     lvl = OK if k >= 0.5 else LOOK
     return [("Ball", "Frames with a ball candidate (in play)", f"{k:.0%}", lvl,
-             "" if lvl == OK else "few: the ball data (passes, possession) will be thin")]
+             "" if lvl == OK else "few: the ball data (passes, possession) will be thin; the ball detector may not "
+                                 "see well in this hall: improve it in This computer > Networks")]
 
 
 CHECKS = [("periods", check_periods), ("tracks", check_people), ("tracks", check_tracks),

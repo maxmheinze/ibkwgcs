@@ -102,11 +102,15 @@ EXPORTS = [
            ("shot_table", "shot_players", "shift_players", "xg", "momentum", "ball_events", "ball_path",
             "ball_flight", "flash", "fullgame"), output="file:.json",
            func="gcs.publish.gamecenter:export", options=("youtube",), group="data"),
+    Export("gc_site", "Game Center site", "window-stack", ("players", "shifts", "clock", "lineup"),
+           ("shot_table", "shot_players", "shift_players", "xg", "momentum", "ball_events", "ball_path",
+            "ball_flight", "flash", "fullgame"), output="folder",
+           func="gcs.publish.site:export", options=("youtube",), group="data"),
     Export("preview", "Tracking preview", "eye", ("video", "tracks"), ("labels", "clock", "crop"),
            output="file:.mp4", func="gcs.render.preview:run", options=("range", "ids")),
 ]
 _ORDER = ("fullgame", "fullgame_replays", "highlights", "clip", "preview",
-          "gamecenter", "graphics", "tables", "timeline")
+          "gamecenter", "gc_site", "graphics", "tables", "timeline")
 EXPORTS.sort(key=lambda e: _ORDER.index(e.id) if e.id in _ORDER else 99)
 EXPORT_BY_ID = {e.id: e for e in EXPORTS}
 
