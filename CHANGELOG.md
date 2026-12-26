@@ -11,7 +11,7 @@ earlier are not changed: export again to get a new behavior.
 - Documentation brought up to date for 0.6.0: rink and play settings, the match record by hand, choosing your side, rink corners with the camera behind a goal, lineup slots per mode.
 - First public version of the source code (AGPL-3.0).
 
-## 0.6.0 (2026-12-26)
+## 0.6.0 
 
 Nothing changes for games on a large field with 5 + goalie and the camera at the side: all numbers, graphics and the Game Center upload are the same as in 0.5.7.
 
@@ -40,12 +40,12 @@ Nothing changes for games on a large field with 5 + goalie and the camera at the
 - The camera behind a goal is not tested on real footage yet. Please send a short test recording first.
 - The expected goals model was fitted on large-field 5 + goalie games. For 3 + goalie on a small rink it uses that rink's distances and angles, but its numbers are rough.
 
-## 0.5.7 (2026-12-25)
+## 0.5.7 
 
 - **Scoreboard during the replay runs on** as it would in the full game video, instead of keeping the values of the clip's last frame. If a clip ends 0.5 s before the goal's clock stop, the clock stops and the score changes (with its animation) 0.5 s into the replay. A score change inside the clip works as in 0.5.6 (at the clock stop).
 - Clip editor: clicking a clip in the list (or ↑ / ↓) now jumps to it and fits the timeline. Before, coming from a clip with more overlays (e.g. a name / text) than the chosen one stopped the editor before it moved, so the timeline stayed on the previous clip.
 
-## 0.5.6 (2026-12-25)
+## 0.5.6 
 
 - **Score update timing**: in highlight reels and single clips the score changes exactly at the goal's clock stop (was 2 s after it). Before, it often came after the clip had ended, so a clip showed the old score and the replay kept it. In the full game video (and the full game with replays) the score changes 1 s after the clock stop (was 2 s). The powerplay ends early with a powerplay goal at the same moment.
 - **Player marker size** (Tactics overlays › Players): **Marker size** Regular (as before, the default) or **Large** (the triangle and number about a third bigger). Markers still shrink with distance, never below 80 %.
@@ -58,17 +58,17 @@ Nothing changes for games on a large field with 5 + goalie and the camera at the
 - League Spartan everywhere: the clip editor and the other tool pages (clock, color, label issues) used Inter, including the timeline text.
 - Buttons and option chips no longer wrap their text onto two lines and overflow (e.g. "As set for the game" under Full game video, and the top bar in mid-size windows). Checked on every screen from 700 to 1400 px wide.
 
-## 0.5.5 (2026-12-24)
+## 0.5.5 
 
 - **Scoreboard slide-in / slide-out per clip** (This clip, under Scoreboard): **Slides in at the start** and **Slides out at the end**, both on by default. Switched off, the scoreboard is there from the first frame / until the last one, as if the clip was cut from the full game video. The powerplay bar follows the same setting.
 - In a highlight reel the scoreboard stays on across clips, as before: the settings apply at the start and end of the reel, and next to clips (or replays) without a scoreboard.
 
-## 0.5.4 (2026-12-24)
+## 0.5.4 
 
 - **Scoreboard during the replay is a clip setting now**: This clip › Scoreboard, and below it **Also during the replay** (on by default; only available when the clip has a replay and its scoreboard is on). The export option "Scoreboard during replays" is gone.
 - When the scoreboard is hidden during a replay, the REPLAY label moves up to where the scoreboard would be (9:16, 1:1, 4:5).
 
-## 0.5.3 (2026-12-24)
+## 0.5.3 
 
 ### Clip editor
 - **Name / text on the timeline** (+ Name / text, under the timeline): a lower third with its own row and time, like the tactics overlays.
@@ -83,20 +83,20 @@ Nothing changes for games on a large field with 5 + goalie and the camera at the
 ### Exports
 - In 9:16, 1:1 and 4:5 the scoreboard is centered at the top and the labels sit centered below it. 16:9 is unchanged (scoreboard top left, labels top right).
 
-## 0.5.2 (2026-12-24)
+## 0.5.2 
 
 - **Clip editor, less work for the computer:**
   - The picture of an extra camera (e.g. Camera 2) is now decoded on the graphics chip: about 12 s instead of about 65 s per clip, and the fan stays quiet.
   - The automatic camera's outline is worked out faster (about 4 s instead of about 8 s) and only once per clip and format; choosing a clip again is instant.
 - The Framing box says when a format is framed on an extra camera. Clips whose vertical keyframes you set on Camera 2 in the old vertical editor keep that camera for 9:16.
 
-## 0.5.1 (2026-12-24)
+## 0.5.1 
 
 - The fourth format is now **4:5 (1080×1350, Instagram feed portrait)** instead of 5:4 landscape: in the clip editor's format tabs, in the Format option of Highlight reel and Single clip, and in the low data mode.
 - 4:5 uses the normal scoreboard (top left, as 1:1) and an automatic camera that shows as much height as 16:9.
 - Keyframes set for 5:4 in 0.5.0 are dropped.
 
-## 0.5.0 (2026-12-24)
+## 0.5.0 
 
 ### One clip editor for everything
 Media export › Highlight reel or Single clip › **Edit** opens the new clip editor. It replaces the three editors of 0.4.0: highlight clips, vertical framing and tactics clips.
@@ -136,7 +136,7 @@ Media export › Highlight reel or Single clip › **Edit** opens the new clip e
 ### Help
 New page **Clips** (the editor). The Videos and Low data mode pages are rewritten.
 
-## 0.4.0 (2026-12-23)
+## 0.4.0 
 
 ### New: Low data mode (tab between Media export and Help)
 For setting up clips on a computer **without the game's videos**: the game folder (the shared zip) and internet are enough.
@@ -169,7 +169,7 @@ For setting up clips on a computer **without the game's videos**: the game folde
 - The video sizes and frame rates are kept in the game folder (setup/media_info.json, written when the game is exported), so a computer without the videos can still work with the game's data.
 - Command line: `gcs render-files <file> ... --out <folder>`.
 
-## 0.3.2 (2026-12-23)
+## 0.3.2 
 
 ### Tactics clips
 - The editor shows **who is on the rink** at the playhead (from the shifts), next to the clip time.
@@ -191,7 +191,7 @@ For setting up clips on a computer **without the game's videos**: the game folde
 - Help: new page **System requirements** (no Python install needed). Updated: Tactics clips, Label issues, Color.
 
 
-## 0.3.1 (2026-12-23)
+## 0.3.1 
 
 ### Tactics clip editor
 - The live previews are gone ("Camera view", "With overlays"). What's left:
@@ -212,7 +212,7 @@ For setting up clips on a computer **without the game's videos**: the game folde
 - New: **Getting a shared game ready**: the receiving side, from the zip and video files to the exports.
 - The Tactics clips page now describes the new editor.
 
-## 0.3.0 (2026-12-23)
+## 0.3.0 
 
 - Clock tool, label issues reviewer (now a full-window page instead of an OpenCV window), tactics clip editor with a big preview, a timeline and a rink map of the visible part.
 - Color correction per camera (main and every extra camera), side by side with the main camera.
@@ -226,7 +226,7 @@ For setting up clips on a computer **without the game's videos**: the game folde
 - Training balances games inside each player.
 - Several extra cameras per game; clip and replay camera per clip.
 
-## 0.2.0 (2026-12-23)
+## 0.2.0 
 
 - Shifts: stoppage-only stints dropped, top speed within one track, bench rule, plus / minus at the goal moment; shifts timeline export.
 - Identification: automatic low-confidence labels with the line rule, unsure filter and counter, bench filter, second choices from the lineup.
@@ -236,6 +236,6 @@ For setting up clips on a computer **without the game's videos**: the game folde
 - Second camera: camera model and start lens read from the file, a lens fit led by your clicks; camera per clip and per replay.
 - Sync check between the camera original and the game video.
 
-## 0.1.0 (2026-12-23)
+## 0.1.0 
 
 First version: the whole pipeline from the camera files to the exports in one app, with its own window and a command line.
