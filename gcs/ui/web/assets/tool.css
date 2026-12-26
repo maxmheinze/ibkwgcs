@@ -1,0 +1,40 @@
+/* Shared look of the full-window tool pages (clock, label issues, highlight clips, tactics clips, vertical framing, color):
+   the Studio's colors, League Spartan (0.5.6, was Inter), a top bar with the way back. */
+@font-face { font-family: "League Spartan"; src: url("/assets/LeagueSpartan-Regular.ttf") format("truetype"); font-weight: 400; }
+@font-face { font-family: "League Spartan"; src: url("/assets/LeagueSpartan-SemiBold.ttf") format("truetype"); font-weight: 600; }
+@font-face { font-family: "League Spartan"; src: url("/assets/LeagueSpartan-Bold.ttf") format("truetype"); font-weight: 700; }
+:root {
+  --bg: #17101f; --panel: #221830; --panel2: #2c2040; --line: #3b2d52;
+  --text: #eeebde; --muted: #a99fb8; --purple: #4a1d71; --purple-l: #7a46a8; --own: #b98ee0;
+  --goal: #f2c14e; --hl: #4f3d66; --hl2: #3a2d4d; --ok: #6fcf97; --bad: #ff7a6b; --warn: #f2c14e;
+  --bar-h: 52px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.4 "League Spartan", system-ui, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.tbar { height: var(--bar-h); display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--purple); }
+.tbar .back { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 8px;
+  background: rgba(0,0,0,.22); border: 1px solid rgba(255,255,255,.14); color: var(--text); text-decoration: none; font-weight: 600; cursor: pointer; }
+.tbar .back:hover { background: rgba(0,0,0,.36); }
+.tbar .ttl { font-weight: 700; font-size: 17px; }
+.tbar .sub { color: rgba(238,235,222,.72); font-size: 13px; }
+.tbar .sp { flex: 1; }
+.tpage { height: calc(100vh - var(--bar-h)); }
+.btn, button.btn { display: inline-flex; align-items: center; gap: 6px; background: var(--hl); border: 1px solid var(--line); border-radius: 8px;
+  padding: 0 12px; height: 32px; color: var(--text); cursor: pointer; white-space: nowrap; text-decoration: none; }
+.btn:hover { background: var(--purple-l); }
+.btn.primary { background: var(--purple-l); border-color: var(--purple-l); font-weight: 600; }
+.btn.primary:hover { background: #8d58bd; }
+.btn.ghost { background: transparent; }
+.btn.ghost:hover { background: var(--hl2); }
+.btn.danger { background: transparent; border-color: rgba(255,122,107,.55); color: var(--bad); }
+.btn.danger:hover { background: rgba(255,122,107,.16); border-color: var(--bad); }
+.btn.sm { height: 26px; padding: 0 8px; font-size: 13px; }
+input[type=text], input[type=number], select, textarea { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; height: 30px; color: var(--text); }
+textarea { height: auto; padding: 6px 8px; }
+kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--text); font: 12px "League Spartan", sans-serif; }
+.muted { color: var(--muted); }
+.panel { background: var(--panel); border-left: 1px solid var(--line); }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line);
+  padding: 9px 16px; border-radius: 8px; display: none; z-index: 50; }

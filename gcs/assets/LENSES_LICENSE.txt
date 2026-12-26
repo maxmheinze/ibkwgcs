@@ -1,0 +1,4 @@
+Lens profiles in lenses.json.gz come from the Gyroflow lens profile database
+https://github.com/gyroflow/lens_profiles, dedicated to the public domain under CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/). Thanks to Gyroflow and every
+contributor who calibrated a camera.

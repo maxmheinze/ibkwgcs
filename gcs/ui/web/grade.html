@@ -1,0 +1,97 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Color</title>
+<link rel="stylesheet" href="/assets/tool.css">
+<style>
+#wrap{display:grid;grid-template-columns:1fr 330px}
+#main{display:flex;flex-direction:column;min-width:0}
+#cams{display:flex;gap:6px;padding:10px 12px 0}
+#cams .btn.on{background:var(--purple-l);border-color:var(--purple-l)}
+#view{flex:1;position:relative;overflow:hidden;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px 12px;min-height:0}
+.pic{position:relative;flex:1;min-width:0;height:100%;display:flex;align-items:center;justify-content:center}
+.pic canvas{max-width:100%;max-height:100%;border-radius:6px}
+#c{cursor:crosshair}
+.badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.6);padding:3px 9px;border-radius:6px;font-size:12px}
+#refwrap{display:none}
+#strip{display:flex;gap:6px;padding:8px 12px;overflow-x:auto;background:var(--panel)}
+#strip img{height:70px;cursor:pointer;opacity:.55;border:2px solid transparent;border-radius:4px}
+#strip img.on{opacity:1;border-color:var(--purple-l)}
+#side{padding:14px;overflow:auto}
+label{display:block;margin:12px 0 3px;font-size:13px}
+input[type=range]{width:100%;accent-color:var(--purple-l)}
+.v{float:right;color:var(--own);font-variant-numeric:tabular-nums}
+.h{color:var(--muted);font-size:12px;line-height:1.5}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+</style></head><body>
+<div class="tbar"><a class="back" id="back" href="/#settings/look">&larr; Back to the Studio</a><span class="ttl">Color</span><span class="sub" id="gtitle"></span><span class="sp"></span>
+<span id="msg" class="sub"></span><button class="btn primary" id="save">Save</button></div>
+<div id="wrap" class="tpage">
+<div id="main"><div id="cams"></div>
+  <div id="view"><div class="pic"><canvas id="c"></canvas><div class="badge" id="badge">after</div></div>
+    <div class="pic" id="refwrap"><canvas id="r"></canvas><div class="badge">main camera, same moment</div></div></div>
+  <div id="strip"></div></div>
+<div id="side" class="panel">
+  <div class="h">Each camera has its own color setting. Click something white or gray (boards, lines, a referee's shirt)
+  to set the white balance. Hold <kbd>B</kbd> (or the button) for before; <kbd>←</kbd><kbd>→</kbd> other picture; double-click a slider to reset it.
+  Applies to the camera picture only: scoreboard and markers keep their exact colors.</div>
+  <div id="sliders"></div>
+  <div class="row"><button id="before" class="btn ghost">Hold: before</button><button id="reset" class="btn ghost">Reset</button>
+    <button id="compare" class="btn ghost" style="display:none">Compare with the main camera</button></div>
+  <p class="h" style="margin-top:14px">Saved with the game; every video export uses it (the extra camera's setting for its clips and replays).</p>
+</div></div>
+<script>
+const S=[["temp","Temperature (−cool / +warm)",-1,1,.01],["tint","Tint (−green / +magenta)",-1,1,.01],
+["exposure","Exposure (stops)",-1.5,1.5,.01],["black","Black point",0,.25,.005],["gamma","Gamma (midtones)",.6,1.8,.01],
+["contrast","Contrast",.6,1.6,.01],["saturation","Saturation",0,2,.01]];
+const $=id=>document.getElementById(id), GAME=new URLSearchParams(location.search).get("game");
+if (new URLSearchParams(location.search).get("back")) $("back").href = "/#" + new URLSearchParams(location.search).get("back");   // 0.4.0: back where it was opened from
+let CAMS=[], ci=0, G=null, D=null, cur=0, before=false, imgs=[], orig=null, cmp=false, dirty={};
+const c=$("c"), x=c.getContext("2d",{willReadFrequently:true}), rc=$("r"), rx=rc.getContext("2d",{willReadFrequently:true});
+function gainsOf(g){const e=2**g.exposure;return [g.gain[0]*(1+.2*g.temp)*e,g.gain[1]*(1-.2*g.tint)*e,g.gain[2]*(1-.2*g.temp)*e];}
+function lutsOf(g){return gainsOf(g).map(kk=>{const t=new Uint8ClampedArray(256);for(let i=0;i<256;i++){
+ let v=Math.min(1,Math.max(0,(i/255*kk-g.black)/(1-g.black)));v=Math.pow(v,1/g.gamma);
+ v=Math.min(1,Math.max(0,.5+(v-.5)*g.contrast));t[i]=Math.round(v*255);}return t;});}
+function apply(src,g){const [lr,lg,lb]=lutsOf(g),s=g.saturation,o=new ImageData(src.width,src.height),a=src.data,d=o.data;
+ for(let i=0;i<a.length;i+=4){let r=lr[a[i]],gg=lg[a[i+1]],b=lb[a[i+2]];
+  if(s!==1){const y=.299*r+.587*gg+.114*b;r=y+s*(r-y);gg=y+s*(gg-y);b=y+s*(b-y);}
+  d[i]=r;d[i+1]=gg;d[i+2]=b;d[i+3]=255;}return o;}
+function draw(){if(!orig)return;
+ if(before){x.putImageData(orig,0,0);$("badge").textContent="before";return;}
+ $("badge").textContent=CAMS[ci].name+" · after";x.putImageData(apply(orig,G),0,0);}
+function msg(t){$("msg").textContent=t;}
+function show(i){if(!imgs.length)return;cur=(i+imgs.length)%imgs.length;const im=imgs[cur];if(!im.complete||!im.naturalWidth)return;
+ c.width=im.naturalWidth;c.height=im.naturalHeight;x.drawImage(im,0,0);orig=x.getImageData(0,0,c.width,c.height);
+ document.querySelectorAll("#strip img").forEach((e,k)=>e.classList.toggle("on",k===cur));draw();ref();}
+function ref(){$("refwrap").style.display=cmp&&ci>0?"flex":"none";if(!(cmp&&ci>0))return;
+ const t=CAMS[ci].stills[cur],im=new Image();im.onload=()=>{rc.width=im.naturalWidth;rc.height=im.naturalHeight;rx.drawImage(im,0,0);
+  rx.putImageData(apply(rx.getImageData(0,0,rc.width,rc.height),CAMS[0].grade),0,0);};im.src=`/api/still?game=${encodeURIComponent(GAME)}&t=${t}`;}
+function sliders(){const box=$("sliders");box.innerHTML="";
+ const wb=document.createElement("div");wb.className="h";wb.id="wb";wb.style.marginTop="12px";box.appendChild(wb);
+ for(const [k,l,a,b,st] of S){const L=document.createElement("label");L.innerHTML=`${l}<span class="v" id="v_${k}"></span>`;
+  const r=document.createElement("input");Object.assign(r,{type:"range",min:a,max:b,step:st,value:G[k]});
+  r.oninput=()=>{G[k]=+r.value;changed();};r.ondblclick=()=>{G[k]=D[k];r.value=D[k];changed();};box.append(L,r);}
+ upd();}
+function upd(){for(const [k] of S)$("v_"+k).textContent=(+G[k]).toFixed(2);
+ $("wb").textContent="White balance gains R G B: "+G.gain.map(v=>v.toFixed(3)).join(" · ");draw();}
+function changed(){dirty[CAMS[ci].id]=true;msg("not saved yet");upd();}
+function cams(){$("cams").innerHTML=CAMS.length>1?CAMS.map((k,i)=>`<button class="btn sm ${i===ci?"on":""}" data-i="${i}">${k.name}</button>`).join(""):"";
+ $("compare").style.display=ci>0?"":"none";}
+function pick(i){ci=i;G=CAMS[ci].grade;cams();sliders();const st=$("strip");st.innerHTML="";imgs=[];orig=null;
+ CAMS[ci].stills.forEach((t,k)=>{const im=new Image();im.src=`/api/still?game=${encodeURIComponent(GAME)}&t=${t}${CAMS[ci].id==="main"?"":"&cam="+CAMS[ci].id}`;
+  im.onclick=()=>show(k);im.onload=()=>{if(k===0)show(0);};st.appendChild(im);imgs.push(im);});}
+$("cams").onclick=e=>{const b=e.target.closest("[data-i]");if(b)pick(+b.dataset.i);};
+c.onclick=e=>{const r=c.getBoundingClientRect(),px=Math.round((e.clientX-r.left)*c.width/r.width),py=Math.round((e.clientY-r.top)*c.height/r.height);
+ let s=[0,0,0],n=0;for(let yy=py-4;yy<=py+4;yy++)for(let xx=px-4;xx<=px+4;xx++){if(xx<0||yy<0||xx>=c.width||yy>=c.height)continue;
+ const i=(yy*c.width+xx)*4;s[0]+=orig.data[i];s[1]+=orig.data[i+1];s[2]+=orig.data[i+2];n++;}
+ const m=s.map(v=>v/n),avg=(m[0]+m[1]+m[2])/3;if(Math.min(...m)<8){msg("too dark to balance on");return;}
+ G.gain=m.map(v=>avg/v);G.temp=0;G.tint=0;sliders();changed();msg("white balance set from this spot (not saved yet)");};
+const bb=$("before");bb.onmousedown=()=>{before=true;draw();};bb.onmouseup=bb.onmouseleave=()=>{if(before){before=false;draw();}};
+$("compare").onclick=()=>{cmp=!cmp;$("compare").textContent=cmp?"Hide the main camera":"Compare with the main camera";ref();};
+addEventListener("keydown",e=>{if(e.key==="b"&&!before){before=true;draw();}if(e.key==="ArrowRight")show(cur+1);if(e.key==="ArrowLeft")show(cur-1);});
+addEventListener("keyup",e=>{if(e.key==="b"){before=false;draw();}});
+addEventListener("beforeunload",e=>{if(Object.keys(dirty).length){e.preventDefault();e.returnValue="";}});
+$("reset").onclick=()=>{Object.assign(G,JSON.parse(JSON.stringify(D)));sliders();changed();msg("reset (not saved yet)");};
+$("save").onclick=async()=>{for(const k of CAMS){if(!dirty[k.id])continue;
+  const d=await fetch("/api/tool/grade",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({game:GAME,camera:k.id,grade:k.grade})}).then(r=>r.json());
+  if(!d.ok){msg("not saved: "+(d.error||"?"));return;}delete dirty[k.id];}msg("saved ✓");};
+fetch("/api/tool/grade?game="+encodeURIComponent(GAME)).then(r=>r.json()).then(d=>{if(d.error){msg(d.error);return;}
+ D=d.default;CAMS=d.cameras;$("gtitle").textContent=d.title||"";pick(0);});
+</script></body></html>

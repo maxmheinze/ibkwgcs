@@ -1,0 +1,70 @@
+# Installers for every platform on GitHub's machines: on a tag v* (then attached to a draft
+# release) or by hand (Actions > build > Run workflow; the files are under the run's artifacts).
+# Each job also starts the built app once from the command line (first-start setup + `doctor`).
+name: build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: mac-arm64,    os: macos-14,         target: mac,     arch: arm64}
+          - {name: mac-x86_64,   os: macos-14,         target: mac,     arch: x86_64}   # assembled on arm64, not started
+          - {name: windows-x64,  os: windows-latest,   target: windows, arch: x86_64}
+          - {name: linux-x86_64, os: ubuntu-22.04,     target: linux,   arch: x86_64}
+          - {name: linux-arm64,  os: ubuntu-22.04-arm, target: linux,   arch: arm64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build tools
+        shell: bash
+        run: |
+          python -m pip install pillow
+          if [ "${{ matrix.target }}" = windows ]; then choco install innosetup --no-progress -y; fi
+
+      - name: Build
+        run: python packaging/build.py ${{ matrix.target }} --arch ${{ matrix.arch }}
+
+      - name: Smoke test (first start from the command line)
+        if: matrix.name != 'mac-x86_64'
+        shell: bash
+        run: |
+          case "${{ matrix.target }}" in
+            mac)     "packaging/build/mac-${{ matrix.arch }}/IBKW Game Center Studio.app/Contents/MacOS/studio" --cli doctor ;;
+            windows) packaging/build/windows/root/gcs.cmd doctor ;;
+            linux)   APPIMAGE_EXTRACT_AND_RUN=1 dist/*.AppImage --cli doctor ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IBKW-Game-Center-Studio-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: dist/*

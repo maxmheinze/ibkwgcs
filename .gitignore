@@ -1,0 +1,9 @@
+workspace/
+__pycache__/
+*.pyc
+.venv/
+packaging/build/
+dist/
+._*
+.DS_Store
+ui_dummy/

@@ -1,0 +1,236 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Label issues</title>
+<link rel="stylesheet" href="/assets/tool.css">
+<style>
+#wrap{display:grid;grid-template-columns:1fr 420px}
+#left{display:flex;flex-direction:column;min-width:0;padding:10px 12px}
+#stage{position:relative;width:100%;background:#000;border-radius:6px;overflow:hidden}
+#stage video{display:block;width:100%;max-height:calc(100vh - var(--bar-h) - 120px);aspect-ratio:16/9;object-fit:contain}
+#ov{position:absolute;left:0;top:0;cursor:crosshair}
+#bar{width:100%;height:34px;margin-top:8px;cursor:pointer;background:var(--panel);border-radius:6px}
+#status{display:flex;gap:14px;align-items:center;padding:8px 0;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+#right{display:flex;flex-direction:column;min-height:0}
+#zoomwrap{padding:12px 14px 0;display:flex;gap:12px;align-items:flex-start}
+#zoom{width:180px;height:180px;background:#000;border-radius:6px;flex:none}
+#typed{font-size:40px;font-weight:700;color:var(--own);min-height:48px;font-variant-numeric:tabular-nums}
+#selinfo{font-size:13px;color:var(--muted)}
+#issue{padding:10px 14px;border-bottom:1px solid var(--line)}
+#issue .h{font-weight:700;font-size:16px}#issue .k{color:var(--goal);font-weight:600}
+#issue .info{font-size:13px;color:var(--muted);max-height:96px;overflow:auto;margin-top:4px}
+#note{padding:8px 14px;font-size:13px;display:none;border-bottom:1px solid var(--line)}
+#note.bad{color:var(--bad)}#note.ok{color:var(--own)}
+#list{flex:1;overflow:auto;padding:4px 0}
+.it{display:grid;grid-template-columns:22px 44px 1fr 52px;gap:6px;padding:4px 14px;cursor:pointer;font-size:13px;align-items:center;font-variant-numeric:tabular-nums}
+.it:hover{background:var(--hl2)}.it.on{background:var(--hl)}.it.done{color:var(--muted)}.it .c{color:var(--ok)}
+#keys{padding:10px 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);line-height:1.9}
+</style></head><body>
+<div class="tbar"><a class="back" href="/#tools/label_issues">&larr; Back to the Studio</a><span class="ttl">Label issues</span><span class="sub" id="gtitle"></span><span class="sp"></span>
+<span class="sub" id="count"></span><button class="btn primary" id="finish">Finish and mark done</button></div>
+<div id="wrap" class="tpage">
+<div id="left"><div id="stage"><video id="v" preload="auto" muted playsinline></video><canvas id="ov"></canvas></div>
+<canvas id="bar"></canvas><div id="status"><span id="pos"></span><span id="play"></span><span id="speed"></span></div></div>
+<div id="right" class="panel">
+<div id="issue"></div><div id="zoomwrap"><canvas id="zoom" width="360" height="360"></canvas><div><div class="muted" style="font-size:12px">typed label</div><div id="typed"></div><div id="selinfo"></div></div></div>
+<div id="note"></div>
+<div id="rinknote" style="display:none;padding:8px 14px;font-size:12px;color:var(--goal);border-bottom:1px solid var(--line)"></div>
+<div id="list"></div>
+<div id="keys"><kbd>click</kbd> select a player · <kbd>Tab</kbd> next track of this issue<br>
+<kbd>0-9</kbd> type a number (<kbd>0</kbd> = opponent, <kbd>R</kbd> = referee / not a player) · <kbd>Enter</kbd> give the selected track that label<br>
+<kbd>Enter</kbd> with nothing typed: issue done, next · <kbd>S</kbd> split the selected track here · <kbd>D</kbd> remove its label<br>
+<kbd>N</kbd>/<kbd>P</kbd> next / previous issue · <kbd>Space</kbd> play · <kbd>+</kbd><kbd>-</kbd> speed · <kbd>,</kbd><kbd>.</kbd> one frame · <kbd>J</kbd><kbd>L</kbd> 1 s (<kbd>⇧</kbd> 10 s) · <kbd>I</kbd> back to the issue · <kbd>Esc</kbd> back to the Studio</div>
+</div></div>
+<div id="toast" class="toast"></div>
+<script>
+const GAME = new URLSearchParams(location.search).get("game");
+const $ = id => document.getElementById(id), v = $("v"), ov = $("ov"), bar = $("bar"), zoom = $("zoom");
+const PURPLE = "#4a1d71", ORANGE = "#ff8c00", YELLOW = "#ffdc00", MAGENTA = "#ff3cff", GRAY = "#969696";
+let D, FPS, PAD, SRCW, iss = [], cur = 0, lo = 0, hi = 0, B = null, byF = new Map(), sel = null, inv = [], typed = "",
+  actions = [], conf = null, step = 1, labels = {}, ii = 0, seeking = false;
+const api = async (q, body) => { const r = await fetch("/api/tool/label_issues" + (body ? "" : "?game=" + encodeURIComponent(GAME) + "&" + q),
+  body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game: GAME, ...body }) } : {}); const d = await r.json(); if (d.error) throw new Error(d.error); return d; };
+function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 3000); }
+function note(t, kind) { const e = $("note"); e.style.display = t ? "block" : "none"; e.textContent = t || ""; e.className = kind || "ok"; }
+const mmss = f => { const s = f / FPS; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`; };
+const vtime = f => { const s = f / FPS, h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = Math.floor(s % 60); return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+const norm = l => l === "0" ? "00" : l;
+const lastF = () => D.last_frame;
+
+async function loadBoxes() {
+  B = await api(`op=boxes&lo=${lo}&hi=${hi}`);
+  byF = new Map(); B.f.forEach((f, i) => { if (!byF.has(f)) byF.set(f, []); byF.get(f).push(i); });
+  Object.assign(labels, B.labels);
+}
+function extend(a, b) { const l0 = lo, h0 = hi; lo = Math.max(0, Math.min(lo, a)); hi = Math.min(lastF(), Math.max(hi, b)); return lo !== l0 || hi !== h0; }
+function seekF(f) { cur = Math.max(0, Math.min(lastF(), Math.round(f))); v.currentTime = (cur + 0.5) / FPS; draw(); }
+function involved(r) {
+  const here = new Set(B.t), out = String(r.tracks).split(/\s+/).filter(Boolean).map(Number).filter(t => here.has(t));
+  return out.length ? out : [...here].filter(t => labels[t] === r.label);
+}
+async function enter(k) {
+  ii = k; const r = iss[k];
+  lo = Math.max(0, +r.f0 - PAD); hi = Math.min(lastF(), +r.f1 + PAD);
+  typed = ""; actions = []; conf = null; note("");
+  await loadBoxes(); inv = involved(r); sel = inv.length ? inv[0] : null;
+  seekF(lo); v.playbackRate = step; v.play().catch(() => {}); renderSide();
+}
+function firstOpen(start) { for (let n = 0; n < iss.length; n++) { const k = (start + n) % iss.length; if (!iss[k].done) return k; } return null; }
+
+function draw() {
+  const r = v.getBoundingClientRect(), W = Math.round(r.width), H = Math.round(r.height);
+  if (ov.width !== W || ov.height !== H) { ov.width = W; ov.height = H; ov.style.width = W + "px"; ov.style.height = H + "px"; }
+  const x = ov.getContext("2d"); x.clearRect(0, 0, W, H);
+  if (!B) return;
+  const vw = v.videoWidth || 1920, vh = v.videoHeight || 1080, s = Math.min(W / vw, H / vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
+  const k = vw / SRCW * s, P = (gx, gy) => [ox + gx * k, oy + gy * k];
+  let selBox = null;
+  for (const i of byF.get(cur) || []) {
+    const t = B.t[i], [x1, y1, x2, y2] = B.b[i], [a, b] = P(x1, y1), [c, d] = P(x2, y2), lab = labels[t];
+    if (t === sel) { selBox = B.b[i]; continue; }
+    if (conf && t === conf.t) { x.strokeStyle = MAGENTA; x.lineWidth = 3; x.strokeRect(a - 3, b - 3, c - a + 6, d - b + 6); }
+    else if (inv.includes(t)) { x.strokeStyle = ORANGE; x.lineWidth = 2; x.strokeRect(a, b, c - a, d - b); }
+    tri(x, (a + c) / 2, b, 12, lab == null || lab === "00" || lab === "rr" ? GRAY : PURPLE, lab || "?", 12);
+  }
+  if (selBox) {
+    const [a, b] = P(selBox[0], selBox[1]), [c, d] = P(selBox[2], selBox[3]);
+    x.strokeStyle = YELLOW; x.lineWidth = 2; x.strokeRect(a, b, c - a, d - b);
+    tri(x, (a + c) / 2, b, 26, PURPLE, labels[sel] || "?", 22);
+  }
+  // zoom on the selected track
+  const z = zoom.getContext("2d"); z.fillStyle = "#000"; z.fillRect(0, 0, zoom.width, zoom.height);
+  if (selBox) {
+    const q = vw / SRCW, cx = (selBox[0] + selBox[2]) / 2 * q, cy = (selBox[1] + selBox[3]) / 2 * q, half = Math.max((selBox[3] - selBox[1]) * q, 40) * 0.6;
+    try { z.drawImage(v, cx - half, cy - half, 2 * half, 2 * half, 0, 0, zoom.width, zoom.height); } catch (e) {}
+  } else if (sel != null) { z.fillStyle = "#a99fb8"; z.font = "26px 'League Spartan'"; z.textAlign = "center"; z.fillText("not in this frame", 180, 170); z.fillText("(yellow on the bar)", 180, 205); }
+  drawBar(); $("pos").textContent = `${vtime(cur)} · issue at ${mmss(+iss[ii].f0)} · frame ${cur}`;
+  $("play").textContent = v.paused ? "paused" : "playing"; $("speed").textContent = step + "×";
+}
+function tri(x, cx, top, w, col, txt, fs) {
+  const h = w * 0.8, y0 = top - 4 - h;
+  x.beginPath(); x.moveTo(cx - w / 2, y0); x.lineTo(cx + w / 2, y0); x.lineTo(cx, top - 4); x.closePath();
+  x.fillStyle = col; x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 1; x.stroke();
+  x.font = `700 ${fs}px 'League Spartan'`; x.textAlign = "center"; x.lineWidth = 3; x.strokeStyle = "#fff"; x.strokeText(txt, cx, y0 - 3); x.fillStyle = col; x.fillText(txt, cx, y0 - 3);
+}
+function drawBar() {
+  const r = bar.getBoundingClientRect(), W = Math.round(r.width), H = 34; if (bar.width !== W) { bar.width = W; bar.height = H; }
+  const x = bar.getContext("2d"), X = f => (f - lo) / Math.max(hi - lo, 1) * (W - 1), it = iss[ii];
+  x.fillStyle = "#221830"; x.fillRect(0, 0, W, H);
+  x.fillStyle = "rgba(255,122,107,.55)"; x.fillRect(X(+it.f0), 3, Math.max(2, X(+it.f1) - X(+it.f0)), H - 6);
+  if (sel != null && B) { x.fillStyle = YELLOW; B.t.forEach((t, i) => { if (t === sel) x.fillRect(X(B.f[i]), 11, 2, H - 22); }); }
+  if (conf) { x.fillStyle = MAGENTA; x.fillRect(X(conf.from), 2, X(conf.to) - X(conf.from), 5); x.fillRect(X(conf.from), H - 7, X(conf.to) - X(conf.from), 5); }
+  x.fillStyle = "#fff"; x.fillRect(X(cur) - 1, 0, 2, H);
+}
+function renderSide() {
+  const r = iss[ii], nd = iss.filter(x => x.done).length;
+  $("count").textContent = `${nd} of ${iss.length} done`;
+  $("issue").innerHTML = `<div class="h">Issue ${r.issue} <span class="muted">(${ii + 1}/${iss.length})</span> · <span class="k">${r.label ? "#" + r.label : "rink count"}</span> · ${r.time} · ${r.seconds} s</div>
+    <div class="muted" style="font-size:13px">${r.kind}</div><div class="info">${String(r.info).replace(/</g, "&lt;")}</div>`;
+  $("typed").textContent = typed ? norm(typed) : "";
+  $("selinfo").textContent = sel == null ? "no track selected: click a player" : `track ${sel} · label ${labels[sel] || "none"}`;
+  $("list").innerHTML = iss.map((x, k) => `<div class="it ${k === ii ? "on" : ""} ${x.done ? "done" : ""}" data-k="${k}"><span class="c">${x.done ? "✓" : ""}</span><span>${x.label ? "#" + x.label : "–"}</span><span>${x.kind}</span><span>${x.time.split(".")[0]}</span></div>`).join("");
+  const on = $("list").querySelector(".on"); if (on) on.scrollIntoView({ block: "nearest" });
+}
+async function select(t) {
+  sel = t; if (!inv.includes(t)) inv.push(t);
+  if ((byF.get(cur) || []).some(i => B.t[i] === t)) return renderSide();
+  const fs = B.f.filter((f, i) => B.t[i] === t);
+  if (fs.length) { seekF(fs.reduce((a, b) => Math.abs(b - cur) < Math.abs(a - cur) ? b : a)); return renderSide(); }
+  const tr = await api(`op=track&t=${t}`); if (tr.first == null) return renderSide();
+  const near = Math.abs(tr.first - cur) < Math.abs(tr.last - cur) ? tr.first : tr.last;
+  if (extend(near - PAD, near + PAD)) await loadBoxes(); seekF(near); renderSide();
+}
+async function assign(lab) {
+  const t = sel, d = await api(null, { op: "assign", t, label: lab, issue: iss[ii] });
+  labels[t] = d.label; actions.push(`${t}=${d.label}`);
+  if (conf && !d.conflict) conf = null;
+  if (d.conflict) { conf = d.conflict; inv = inv.filter(u => u !== conf.t); inv.splice(inv.indexOf(t) + 1, 0, conf.t);
+    if (extend(conf.from - PAD, Math.min(conf.to, conf.from + 10 * FPS) + PAD)) await loadBoxes(); note("! " + d.conflict.note, "bad"); }
+  else if (d.warn) partialNote(d); else note(`track ${t} is now ${d.label}`);
+  draw(); renderSide();
+}
+let part = null;      // 0.3.2: a fix that covered a whole track while the issue shows only a part of it
+function partialNote(d) {
+  part = d.partial || null; const e = $("note");
+  if (!part) { note("! " + d.warn, "bad"); return; }
+  e.style.display = "block"; e.className = "bad";
+  e.innerHTML = `! ${d.warn.replace(/</g, "&lt;")}<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+    <button class="btn sm" data-pf="cur">#${part.old} before the playhead, ${part.label} from here (F)</button>
+    <button class="btn sm ghost" data-pf="f0">… split at the issue start</button>
+    <button class="btn sm ghost" data-pf="first">Show where the track starts</button>
+    <button class="btn sm ghost" data-pf="keep">Whole track ${part.label} is right</button></div>`;
+}
+async function partialDo(how) {
+  if (!part) return; const p = part;
+  if (how === "first") { if (extend(p.first - PAD, p.first + PAD)) await loadBoxes(); seekF(p.first); return; }
+  if (how === "keep") { part = null; note(`track ${p.t} stays ${p.label}`); return; }
+  const f = how === "f0" ? p.f0 : cur;
+  if (f <= p.first || f > p.last) { note("the playhead must be inside the track (after its start): move it to where the other player takes over", "bad"); return; }
+  const d = await api(null, { op: "assign_from", t: p.t, label: p.label, f, old: p.old });
+  if (!d.ok) { note(d.note, "bad"); return; }
+  part = null; labels[p.t] = p.old; labels[d.new] = d.label; actions.push(`${p.t}=${p.old}`, `split ${p.t}@${f}->${d.new}`, `${d.new}=${d.label}`);
+  await loadBoxes(); inv.push(d.new); sel = d.new; note(d.note); draw(); renderSide();
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-pf]"); if (b) partialDo(b.dataset.pf); });
+async function key(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key, r = iss[ii];
+  if (/^[0-9]$/.test(k)) typed = (typed + k).slice(0, 3);
+  else if (k === "Backspace") typed = typed.slice(0, -1);
+  else if (k === "r" || k === "R") typed = "rr";
+  else if (k === "Enter") {
+    if (typed) { if (sel == null) note("select a track first (click its box)", "bad"); else await assign(norm(typed)); typed = ""; }
+    else {
+      await api(null, { op: "decide", issue: r, decision: actions.length ? "fixed" : "ok", actions }); r.done = true;
+      const n = firstOpen(ii + 1); if (n == null) { renderSide(); toast("All issues done: click Finish and mark done"); return; } await enter(n);
+    }
+  } else if ((k === "f" || k === "F") && part) { await partialDo("cur");
+  } else if (k === "s" || k === "S") {
+    if (sel == null) return; const d = await api(null, { op: "split", t: sel, f: cur });
+    if (!d.ok) note(d.note, "bad"); else { actions.push(`split ${sel}@${cur}->${d.new}`); await loadBoxes(); inv.push(d.new); sel = d.new; note(d.note); }
+  } else if ((k === "d" || k === "D") && sel != null) { await api(null, { op: "unlabel", t: sel }); delete labels[sel]; actions.push(`${sel}=-`); note(`label of track ${sel} removed`); }
+  else if (k === "Tab") { e.preventDefault(); if (inv.length) await select(inv[(inv.indexOf(sel) + 1) % inv.length]); }
+  else if (k === "n" || k === "N") await enter(Math.min(ii + 1, iss.length - 1));
+  else if ("pPbB".includes(k)) await enter(Math.max(ii - 1, 0));
+  else if (k === " ") { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+  else if (k === "+" || k === "=") { step = Math.min(step * 2, 8); v.playbackRate = step; }
+  else if (k === "-") { step = Math.max(step / 2, 1); v.playbackRate = step; }
+  else if (",.jlJL".includes(k) && k.length === 1) {
+    const dl = { ",": -1, ".": 1, j: -FPS, l: FPS, J: -10 * FPS, L: 10 * FPS }[k]; v.pause();
+    const f = Math.max(0, Math.min(lastF(), cur + dl)); if (extend(f, f)) await loadBoxes(); seekF(f);
+  } else if (k === "i" || k === "I") { lo = Math.max(0, +r.f0 - PAD); hi = Math.min(lastF(), +r.f1 + PAD); await loadBoxes(); seekF(lo); }
+  else if (k === "Escape" || k === "q" || k === "Q") { location.href = "/#tools/label_issues"; return; }
+  else return;
+  e.preventDefault(); draw(); renderSide();
+}
+document.addEventListener("keydown", key);
+ov.addEventListener("click", e => {
+  const r = ov.getBoundingClientRect(), vw = v.videoWidth || 1920, vh = v.videoHeight || 1080, s = Math.min(r.width / vw, r.height / vh);
+  const k = vw / SRCW * s, gx = (e.clientX - r.left - (r.width - vw * s) / 2) / k, gy = (e.clientY - r.top - (r.height - vh * s) / 2) / k;
+  const hit = (byF.get(cur) || []).map(i => B.b[i].concat(B.t[i])).filter(b => b[0] <= gx && gx <= b[2] && b[1] - 40 <= gy && gy <= b[3])
+    .sort((a, b) => (a[2] - a[0]) * (a[3] - a[1]) - (b[2] - b[0]) * (b[3] - b[1]));
+  if (hit.length) select(hit[0][4]).then(() => { draw(); renderSide(); });
+});
+bar.addEventListener("click", async e => { const r = bar.getBoundingClientRect(); v.pause(); seekF(lo + (e.clientX - r.left) / r.width * (hi - lo)); });
+$("list").addEventListener("click", e => { const it = e.target.closest(".it"); if (it) enter(+it.dataset.k); });
+$("finish").onclick = async () => {
+  const d = await api(null, { op: "finish" });
+  if (d.ok) { toast("Label issues marked done"); setTimeout(() => location.href = "/#tools/label_issues", 900); }
+  else { const o = await api("op=page"); iss = o.issues; renderSide(); toast(`${d.new} new issue(s): a number is on two tracks at once after the fixes. Please look at them first.`); const n = firstOpen(0); if (n != null) enter(n); }
+};
+function tick(now, meta) {
+  const f = Math.floor((meta ? meta.mediaTime : v.currentTime) * FPS + 1e-3);
+  if (!v.paused && f > hi) { seekF(lo); v.play(); }
+  else if (f !== cur && !v.seeking) { cur = f; draw(); }
+  v.requestVideoFrameCallback ? v.requestVideoFrameCallback(tick) : requestAnimationFrame(() => tick());
+}
+window.addEventListener("resize", draw);
+v.addEventListener("seeked", draw); v.addEventListener("pause", draw); v.addEventListener("play", draw);
+(async () => {
+  D = await api("op=page"); FPS = D.fps; PAD = Math.round(1.5 * FPS); SRCW = D.video.src_width; iss = D.issues; labels = D.labels;
+  if (D.rink_note) { $("rinknote").textContent = D.rink_note; $("rinknote").style.display = "block"; }
+  $("gtitle").textContent = D.title; document.title = "Label issues · " + D.title;
+  if (!iss.length) { $("issue").innerHTML = `<div class="h">No issues found</div><div class="muted">Nothing to check: click Finish and mark done.</div>`; return; }
+  v.src = "/api/media?game=" + encodeURIComponent(GAME) + "&key=" + D.video.media;
+  await enter(firstOpen(0) ?? 0);
+  v.requestVideoFrameCallback ? v.requestVideoFrameCallback(tick) : requestAnimationFrame(() => tick());
+  v.addEventListener("loadedmetadata", draw, { once: true });
+})();
+</script></body></html>

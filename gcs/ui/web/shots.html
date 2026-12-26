@@ -1,0 +1,711 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Shot tagging</title>
+<style>
+@font-face { font-family: "League Spartan"; src: url(assets/LeagueSpartan-SemiBold.ttf); font-weight: 600; }
+@font-face { font-family: "League Spartan"; src: url(assets/LeagueSpartan-Bold.ttf); font-weight: 700; }
+:root { --bg:#141218; --panel:#1e1b24; --line:#34303c; --ink:#ececec; --ink2:#a9a5b0;
+  --us:#4a1d71; --us2:#a77fd8; --sec:#eeebde; --them:#9a9a9a; --ok:#3fae6b; --warn:#e0a040; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.35 "League Spartan", system-ui, sans-serif;
+  overflow:hidden; height:100vh; display:grid; grid-template-rows:auto 1fr auto; }
+header { display:flex; gap:14px; align-items:center; padding:6px 12px; border-bottom:1px solid var(--line); }
+header b { font-weight:700; } header .tab { padding:3px 10px; border-radius:6px; cursor:pointer; background:var(--panel); }
+header .tab.on { background:var(--us); }
+#status { margin-left:auto; color:var(--ink2); white-space:nowrap; }
+#status .k { color:var(--ink); font-weight:700; }
+main { display:grid; grid-template-columns:minmax(0,1fr) 440px; gap:8px; padding:8px; min-height:0; }
+#left { display:grid; grid-template-rows:auto 10px minmax(0,1fr) 30px; gap:2px; min-height:0; }
+#split { cursor:row-resize; display:flex; align-items:center; justify-content:center; touch-action:none; }
+#split::before { content:""; width:60px; height:4px; border-radius:2px; background:var(--line); }
+#split:hover::before, #split.drag::before { background:var(--us2); }
+#mainc { width:100%; background:#000; border-radius:6px; display:block; }
+.zrow { display:grid; grid-template-columns:1fr 1fr; gap:6px; min-height:0; }
+.zrow > div { position:relative; min-height:0; }
+.zrow canvas { width:100%; height:100%; background:#000; border-radius:6px; display:block; }
+#mainw { position:relative; }
+#speedc { position:absolute; right:8px; top:4px; display:flex; gap:6px; align-items:center; font-size:12px;
+  color:var(--ink2); text-shadow:0 0 3px #000; }
+#speedc input[type=range] { width:130px; } #panc { display:none; } #panc.on { display:inline; } #speedc input { accent-color:var(--us2); }
+#speedc b { color:var(--ink); min-width:30px; }
+.zrow #zoomc { position:absolute; right:8px; top:2px; display:flex; gap:6px; align-items:center; font-size:11px; color:var(--ink2); text-shadow:0 0 3px #000; }
+#zoomc input { width:110px; accent-color:var(--us2); }
+.zrow .cap { position:absolute; left:8px; top:4px; margin:0; text-shadow:0 0 3px #000; }
+#tl { width:100%; height:30px; background:var(--panel); border-radius:6px; cursor:pointer; display:block; }
+#right { display:grid; grid-template-rows:auto auto minmax(0,1fr); gap:8px; min-height:0; }
+.panel { background:var(--panel); border-radius:6px; padding:6px; }
+#still { width:100%; aspect-ratio:16/10; background:#000; border-radius:4px; display:block; }
+.cap { font-size:11px; color:var(--ink2); margin:2px 0 0; }
+#card { display:grid; grid-template-columns:1fr; gap:4px; }
+#card .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.chip { padding:2px 8px; border-radius:5px; background:#2a2631; font-weight:600; }
+.chip.on { background:var(--us2); color:#140c1d; }
+.chip.need { outline:2px solid var(--warn); }
+.chip.pick { background:var(--ok); color:#0d1f14; }
+.chip.def { outline:1px dashed var(--ok); }
+.chip.team-own { background:var(--us); color:var(--sec); } .chip.team-opp { background:#5b5b5b; }
+#list { overflow:auto; min-height:0; font-size:13px; }
+#list table { width:100%; border-collapse:collapse; }
+#list td { padding:2px 4px; border-bottom:1px solid var(--line); white-space:nowrap; }
+#list tr.sel td { background:#3a2c4d; } #list tr { cursor:pointer; }
+#list tr.goal td:first-child { color:var(--warn); font-weight:700; }
+.own { color:var(--us2); font-weight:700; } .opp { color:var(--them); }
+footer { padding:4px 12px; border-top:1px solid var(--line); color:var(--ink2); font-size:12px; }
+footer kbd, #help kbd { background:#2a2631; border-radius:4px; padding:0 5px; color:var(--ink); font-family:inherit; font-weight:700; }
+#help { position:fixed; inset:60px 22%; background:#1e1b24f2; border:1px solid var(--line); border-radius:10px;
+  padding:16px 22px; display:none; overflow:auto; font-size:15px; }
+#help.on { display:block; }
+#help td { padding:3px 10px 3px 0; vertical-align:top; }
+#toast { position:fixed; left:50%; top:54px; transform:translateX(-50%); background:var(--us); color:var(--sec);
+  padding:6px 14px; border-radius:8px; font-weight:700; opacity:0; transition:opacity .25s; pointer-events:none; }
+#numin { width:60px; background:#2a2631; color:var(--ink); border:1px solid var(--us2); border-radius:4px;
+  font:inherit; font-weight:700; padding:1px 4px; display:none; }
+video { position:absolute; width:2px; height:2px; opacity:0; pointer-events:none; left:0; top:0; }
+</style></head><body>
+<header><a href="/#tools/shots" style="color:var(--ink2);text-decoration:none" title="back to the Studio">&larr; Studio</a><b>Shot tagging</b><span id="tabs"></span>
+<span id="status"></span></header>
+<main>
+ <div id="left"><div id="mainw"><canvas id="mainc"></canvas>
+  <div id="speedc"><label title="zoom the rink view to the panel height; it follows the play"><input id="fill" type="checkbox"> fill height</label>
+  <label id="panc" title="horizontal shift (or scroll sideways on the view)">shift <input id="pan" type="range" min="0" max="1" step="0.005"></label> &nbsp; <label>speed (or scroll) <input id="speed" type="range" min="0" max="5" step="1"></label> <b id="speedv"></b></div></div>
+  <div id="split" title="drag: rink view / slot views (double-click: reset)"></div>
+  <div class="zrow"><div><canvas id="zl"></canvas><p class="cap">left goal (we attack it)</p></div>
+   <div><canvas id="zr"></canvas><p class="cap">right goal (our goalie)</p>
+   <label id="zoomc">zoom (or scroll) <input id="zoom" type="range" min="0.6" max="3" step="0.05"> <span id="zoomv"></span></label></div></div>
+  <canvas id="tl"></canvas></div>
+ <div id="right">
+  <div class="panel"><canvas id="still" width="880" height="550"></canvas>
+   <p class="cap" id="stillcap">press <b>F</b> at a shot: its moment stays here, likely shooters numbered</p></div>
+  <div class="panel" id="card"></div>
+  <div class="panel" id="list"></div>
+ </div>
+</main>
+<footer><kbd>F</kbd> shot · <kbd>1</kbd>–<kbd>4</kbd> shooter (<kbd>Tab</kbd> type number, <kbd>⇧Tab</kbd> number only) · <kbd>S</kbd> saved <kbd>W</kbd> wide
+<kbd>B</kbd> blocked <kbd>X</kbd> post <kbd>G</kbd> goal · <kbd>T</kbd> team · <kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> 2 s (⇧ 10 s)
+· <kbd>,</kbd><kbd>.</kbd> frame · <kbd>↑</kbd><kbd>↓</kbd> speed · <kbd>A</kbd> skip stops · <kbd>M</kbd> sound · <kbd>-</kbd><kbd>+</kbd> delay ·
+<kbd>J</kbd><kbd>K</kbd> prev/next shot · <kbd>O</kbd> only opp · <kbd>V</kbd> loop · <kbd>⌫</kbd> delete · <kbd>Z</kbd> undo · <kbd>H</kbd> help</footer>
+<div id="help"></div><div id="toast"></div>
+<video id="v" preload="auto" playsinline></video><video id="v2" preload="auto" muted playsinline></video>
+<script>
+const QS = new URLSearchParams(location.search), GAME = QS.get("game"), ALT = QS.get("alt") === "1" ? "&alt=1" : "";
+const SPEEDS = [0.5, 1, 1.5, 2, 3, 4];
+const OUT = {s: "saved", w: "wide", b: "blocked", x: "post", g: "goal"};
+let games = [], G = null, gi = 0;
+let oppOnly = false, speed = 2, delay = 0.6, skip = true, card = null, sel = -1, undo = [], numMode = false, numBuf = "";
+const v = document.getElementById("v"), v2 = document.getElementById("v2");
+const mc = document.getElementById("mainc"), mx = mc.getContext("2d");
+const tl = document.getElementById("tl"), tx = tl.getContext("2d");
+const zl = document.getElementById("zl"), zr = document.getElementById("zr");
+const still = document.getElementById("still"), sx = still.getContext("2d");
+const pos = {};   // frame -> [[team, num, x, y, h, xm, ym], ...]
+
+
+function frameNow() { return Math.round(v.currentTime * G.fps); }
+function fmt(s) { s = Math.max(0, s); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`; }
+function clockAt(f) {   // [period, game s, running?]
+  for (let k = 0; k < G.periods.length; k++) {
+    const p = G.periods[k];
+    for (const [a, b, t0] of p.running) if (f >= a && f < b) return [k + 1, t0 + (f - a) / G.fps, true];
+    for (const [a, b] of p.stops) if (f >= a && f < b) {
+      const r = p.running.filter(x => x[1] <= a).pop();
+      return [k + 1, r ? r[2] + (r[1] - r[0]) / G.fps : 0, false];
+    }
+    if (f >= p.start && f < p.end) return [k + 1, 0, false];
+  }
+  return [0, 0, false];
+}
+function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.style.opacity = 1;
+  clearTimeout(toast.h); toast.h = setTimeout(() => e.style.opacity = 0, 900); }
+
+// ---------- positions (chunks of 10 s, loaded ahead)
+const loading = {};
+function chunk(k) {
+  if (!loading[k]) loading[k] = fetch(`/api/tool/shots_pos?game=${encodeURIComponent(G.game)}${ALT}&f0=${k * 250}&f1=${k * 250 + 249}`)
+    .then(r => r.json()).then(d => { Object.assign(pos, d); });
+  return loading[k];
+}
+function need(f) { const c = Math.floor(f / 250); for (const k of [c - 1, c, c + 1, c + 2]) if (k >= 0) chunk(k); }
+function ensure(f) { return chunk(Math.floor(f / 250)); }
+function people(f) { return pos[f] || pos[f - 1] || pos[f + 1] || []; }
+
+// ---------- shooter candidates: shooting team, on the rink, nearest the goal attacked
+const RK = () => G.rink || {length: 40, width: 20, goal_line: 3.5, area_depth: 4, area_width: 5, goal_w: 1.6};
+function attackX(f, team) {   // the goal this team attacks at frame f (we defend right or left per period)
+  const r = RK(), k = Math.max(1, clockAt(f)[0] || 1), wd = (G.we_defend || ["right"])[Math.min(k, (G.we_defend || ["right"]).length) - 1];
+  const ours = wd === "right" ? r.goal_line : r.length - r.goal_line;
+  return team === "own" ? ours : r.length - ours;
+}
+function candidates(f, team) {
+  const r = RK(), goalX = attackX(f, team);
+  return people(f).filter(p => (team === "own") === (p[0] === 0) && p[6] >= 0.75 && p[5] > -1 && p[5] < r.length + 1)
+    .map(p => ({p, d: Math.hypot(p[5] - goalX, (p[6] - r.width / 2) * 1.3)}))
+    .filter(c => c.p[1] !== "11")
+    .sort((a, b) => a.d - b.d).slice(0, 4).map(c => c.p);
+}
+function guessTeam(f) {   // the goal the play is at: mean x of everybody on the rink
+  const ps = people(f).filter(p => p[6] >= 0.75);
+  if (!ps.length) return "own";
+  const mxm = ps.reduce((s, p) => s + p[5], 0) / ps.length;
+  return (mxm < RK().length / 2) === (attackX(f, "own") < RK().length / 2) ? "own" : "opp";
+}
+
+// ---------- drawing
+let view = {s: 1, ox: 0, oy: 0};
+// draggable separator between the rink view and the slot views (height remembered)
+let mainH = null, fillH = false, panF = 0.5;   // panF: horizontal shift 0 (left end) - 1 (right end)
+try { const q = localStorage.getItem("shot_tag_pan"); if (q != null) panF = Math.min(1, Math.max(0, +q)); } catch (e) {}
+function setPan(x) { panF = Math.min(1, Math.max(0, x)); document.getElementById("pan").value = panF; fit();
+  try { localStorage.setItem("shot_tag_pan", panF); } catch (e) {} }
+let clickFx = null;   // {p: [team, num] or null, x, y (video px), t0}: short marker after a click
+try { fillH = localStorage.getItem("shot_tag_fill") === "1"; } catch (e) {}
+{
+  const fb = document.getElementById("fill"); fb.checked = fillH;
+  const pn = document.getElementById("pan"); pn.value = panF;
+  pn.addEventListener("input", () => setPan(+pn.value)); pn.addEventListener("change", () => pn.blur());
+  fb.addEventListener("change", () => { fillH = fb.checked; fb.blur(); fit();
+    try { localStorage.setItem("shot_tag_fill", fillH ? "1" : "0"); } catch (e) {} });
+}
+try { mainH = +localStorage.getItem("shot_tag_mainh") || null; } catch (e) {}
+{
+  const sp = document.getElementById("split");
+  sp.addEventListener("pointerdown", e => {
+    sp.setPointerCapture(e.pointerId); sp.classList.add("drag");
+    const y0 = e.clientY, h0 = mc.getBoundingClientRect().height;
+    const mv = ev => { mainH = h0 + ev.clientY - y0; fit(); };
+    const up = () => { sp.classList.remove("drag"); sp.removeEventListener("pointermove", mv);
+      sp.removeEventListener("pointerup", up); try { localStorage.setItem("shot_tag_mainh", mainH); } catch (e) {} };
+    sp.addEventListener("pointermove", mv); sp.addEventListener("pointerup", up); e.preventDefault();
+  });
+  sp.addEventListener("dblclick", () => { mainH = null; try { localStorage.removeItem("shot_tag_mainh"); } catch (e) {} fit(); });
+}
+function fit() {
+  const W = G ? G.W : 3840, b0 = G ? G.band[0] : 0, bh = G ? G.band[1] - G.band[0] : 2160;
+  const lh = document.getElementById("left").getBoundingClientRect().height;
+  if (mainH) { mainH = Math.min(Math.max(120, mainH), lh - 30 - 10 - 80); mc.style.aspectRatio = "auto"; mc.style.height = mainH + "px"; }
+  else { mc.style.aspectRatio = `${W} / ${bh}`; mc.style.height = ""; }
+  const r = mc.getBoundingClientRect();
+  mc.width = r.width * devicePixelRatio; mc.height = r.height * devicePixelRatio;
+  const s = fillH ? Math.max(mc.height / bh, Math.min(mc.width / W, mc.height / bh)) : Math.min(mc.width / W, mc.height / bh);
+  view = {s, ox: (mc.width - W * s) / 2, oy: (mc.height - bh * s) / 2 - b0 * s, b0, bh, W};
+  if (view.W * s > mc.width + 1) view.ox = -(view.W * s - mc.width) * panF;
+  document.getElementById("panc").classList.toggle("on", view.W * s > mc.width + 1);
+  for (const z of [zl, zr]) { const q = z.getBoundingClientRect();
+    z.width = Math.max(10, q.width * devicePixelRatio); z.height = Math.max(10, q.height * devicePixelRatio); }
+  const t = tl.getBoundingClientRect(); tl.width = t.width * devicePixelRatio; tl.height = t.height * devicePixelRatio;
+}
+function marker(ctx, p, X, Y, sc, hi) {
+  const x = X(p[2]), yh = Y(p[3] - p[4]), yf = Y(p[3]);
+  if (p[0] === 0) {
+    const fs = Math.max(11, 15 * sc);
+    ctx.font = `700 ${fs}px "League Spartan"`; ctx.textAlign = "center";
+    ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.strokeText(p[1], x, yh - 4);
+    ctx.fillStyle = hi ? "#e0a040" : "#4a1d71"; ctx.fillText(p[1], x, yh - 4);
+  } else {
+    ctx.beginPath(); ctx.arc(x, yh - 6, Math.max(3, 4 * sc), 0, 7);
+    ctx.fillStyle = hi ? "#e0a040" : "#bbb"; ctx.fill();
+  }
+  if (hi) { ctx.strokeStyle = "#e0a040"; ctx.lineWidth = 2; ctx.strokeRect(X(p[2]) - 14 * sc, yh, 28 * sc, yf - yh); }
+}
+// playing speed: slider over the rink view, scrolling on it, Up / Down
+const sp = document.getElementById("speed");
+sp.max = SPEEDS.length - 1;
+function setSpeed(i) {
+  i = Math.min(SPEEDS.length - 1, Math.max(0, i)); speed = SPEEDS[i]; v.playbackRate = speed;
+  sp.value = i; document.getElementById("speedv").textContent = speed + "×";
+}
+setSpeed(SPEEDS.indexOf(speed));
+sp.addEventListener("input", () => setSpeed(+sp.value));
+sp.addEventListener("change", () => sp.blur());
+let wheelAcc = 0;   // trackpads send many small steps: one speed step per 60 px
+mc.addEventListener("wheel", e => {
+  e.preventDefault();
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {   // sideways scroll: horizontal shift of the zoomed view
+    const over = view.W * view.s - mc.width;
+    if (over > 1) setPan(panF + e.deltaX * devicePixelRatio / over);
+    return;
+  }
+  wheelAcc += e.deltaY;
+  if (Math.abs(wheelAcc) >= 60) { setSpeed(SPEEDS.indexOf(speed) + (wheelAcc < 0 ? 1 : -1)); wheelAcc = 0; }
+}, {passive: false});
+// closeup zoom: 1 = the whole slot box fits; anchored at the goal (it keeps its place)
+let zoom = 1.3;
+try { zoom = +localStorage.getItem("shot_tag_zoom") || zoom; } catch (e) {}
+const zs = document.getElementById("zoom");
+function setZoom(z) {
+  zoom = Math.min(3, Math.max(0.6, z)); zs.value = zoom;
+  document.getElementById("zoomv").textContent = zoom.toFixed(2) + "×";
+  try { localStorage.setItem("shot_tag_zoom", zoom); } catch (e) {}
+}
+setZoom(zoom);
+zs.addEventListener("input", () => setZoom(+zs.value));
+zs.addEventListener("change", () => zs.blur());   // keys go back to the tagging
+for (const z of [zl, zr]) z.addEventListener("wheel", e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * 0.002)); }, {passive: false});
+function drawZoom(cv, box, f, hiNums) {
+  const c = cv.getContext("2d");
+  let [x0, y0, x1, y1, gx, gy] = box; const w = x1 - x0, h = y1 - y0, ar = cv.width / cv.height;
+  let sw = w, sh = w / ar; if (sh < h) { sh = h; sw = h * ar; }
+  let sx0 = (x0 + x1) / 2 - sw / 2, sy0 = (y0 + y1) / 2 - sh / 2;
+  const fx = (gx - sx0) / sw, fy = (gy - sy0) / sh;   // the goal's place in the picture stays
+  sw /= zoom; sh /= zoom; sx0 = gx - fx * sw; sy0 = gy - fy * sh;
+  c.fillStyle = "#000"; c.fillRect(0, 0, cv.width, cv.height);
+  c.drawImage(v, sx0, sy0, sw, sh, 0, 0, cv.width, cv.height);
+  const s = cv.width / sw;
+  for (const p of people(f)) marker(c, p, X => (X - sx0) * s, Y => (Y - sy0) * s, 1.4 * devicePixelRatio, hiNums && hiNums.includes(p));
+}
+function draw() {
+  if (!G) return;
+  const f = frameNow();
+  need(f);
+  mx.fillStyle = "#000"; mx.fillRect(0, 0, mc.width, mc.height);
+  mx.drawImage(v, 0, view.b0, view.W, view.bh, view.ox, view.oy + view.b0 * view.s, view.W * view.s, view.bh * view.s);
+  const X = x => view.ox + x * view.s, Y = y => view.oy + y * view.s;
+  const ts = target(), cur = ts && ts.team === "own" && ts.shooter ? ts.shooter : null;
+  for (const p of people(f)) marker(mx, p, X, Y, view.s * 1.6, p[0] === 0 && p[1] === cur);
+  if (clickFx) {   // click feedback: a fading ring on the picked player (red cross: nobody picked)
+    const age = (performance.now() - clickFx.t0) / 1000;
+    if (age > 1.4) clickFx = null;
+    else {
+      const a = 1 - age / 1.4, q = clickFx.p && people(f).find(p => p[0] === clickFx.p[0] && p[1] === clickFx.p[1]);
+      mx.save(); mx.globalAlpha = a; mx.lineWidth = 2.5 * devicePixelRatio;
+      if (clickFx.p) {
+        const x = q ? q[2] : clickFx.x, y = q ? q[3] - q[4] / 2 : clickFx.y, h = q ? q[4] : 120;
+        mx.strokeStyle = "#e0a040"; mx.beginPath();
+        mx.ellipse(X(x), Y(y), Math.max(10 * devicePixelRatio, h * view.s * 0.42), Math.max(16 * devicePixelRatio, h * view.s * 0.62) * (1 + 0.25 * age), 0, 0, 7);
+        mx.stroke();
+      } else {
+        const r = 8 * devicePixelRatio; mx.strokeStyle = "#e05050"; mx.beginPath();
+        mx.moveTo(X(clickFx.x) - r, Y(clickFx.y) - r); mx.lineTo(X(clickFx.x) + r, Y(clickFx.y) + r);
+        mx.moveTo(X(clickFx.x) + r, Y(clickFx.y) - r); mx.lineTo(X(clickFx.x) - r, Y(clickFx.y) + r); mx.stroke();
+      }
+      mx.restore();
+    }
+  }
+  // clock + mode
+  const [k, t, run] = clockAt(f);
+  mx.font = `700 ${22 * devicePixelRatio}px "League Spartan"`; mx.textAlign = "left";
+  const txt = k ? `P${k}  ${fmt(t)}${run ? "" : "  ⏸"}` : "between periods";
+  mx.fillStyle = "#000a"; mx.fillRect(8, 8, 230 * devicePixelRatio, 32 * devicePixelRatio);
+  mx.fillStyle = "#fff"; mx.fillText(txt, 16, 32 * devicePixelRatio);
+  drawZoom(zl, G.goal_boxes[0], f); drawZoom(zr, G.goal_boxes[1], f);
+  drawTimeline(f);
+  status(f);
+}
+function drawTimeline(f) {
+  const W = tl.width, H = tl.height, n = G.periods[G.periods.length - 1].end + 250;
+  const X = q => q / n * W;
+  tx.fillStyle = "#1e1b24"; tx.fillRect(0, 0, W, H);
+  for (const p of G.periods) {
+    tx.fillStyle = "#3a3542"; tx.fillRect(X(p.start), H * 0.25, X(p.end) - X(p.start), H * 0.5);
+    tx.fillStyle = "#5c4d70"; for (const [a, b] of p.running) tx.fillRect(X(a), H * 0.25, Math.max(1, X(b) - X(a)), H * 0.5);
+  }
+  for (const s of G.shots) {
+    tx.fillStyle = s.outcome === "goal" ? "#e0a040" : (s.team === "own" ? "#a77fd8" : "#bbb");
+    tx.fillRect(X(s.frame) - 1, s.team === "own" ? 0 : H * 0.6, 3, H * 0.4);
+  }
+  tx.fillStyle = "#fff"; tx.fillRect(X(f) - 1, 0, 2, H);
+}
+function status(f) {
+  const own = G.shots.filter(s => s.team === "own").length, opp = G.shots.length - own;
+  document.getElementById("status").innerHTML =
+    `<span class="k">${speed}×</span> · delay <span class="k">${delay.toFixed(1)} s</span> · skip stops <span class="k">${skip ? "on" : "off"}</span>`
+    + ` · sound <span class="k">${v.muted ? "off" : "on"}</span> (M)` + ` · shots <span class="own">${own}</span> : <span class="opp">${opp}</span>`;
+}
+function loop() { draw(); requestAnimationFrame(loop); }
+
+// ---------- skip stoppages / outside the periods while playing
+function skipCheck() {
+  if (!skip || v.paused || !G) return;
+  const f = frameNow(), n = G.fps;
+  const first = G.periods[0];   // before the game: to 2 s before it starts
+  if (f < first.start - 3 * n) { v.currentTime = (first.start - 2 * n) / G.fps; return; }
+  for (const p of G.periods) {
+    for (const [a, b] of p.stops)
+      if (f >= a + 2 * n && f < b - 2 * n && b - a > 5 * n) { v.currentTime = (b - 2 * n) / G.fps; return; }
+  }
+  const last = G.periods[G.periods.length - 1];
+  for (let k = 0; k + 1 < G.periods.length; k++) {
+    const p = G.periods[k], q = G.periods[k + 1];
+    if (f > p.end + 2 * n && f < q.start - 2 * n) { v.currentTime = (q.start - 2 * n) / G.fps; return; }
+  }
+  if (f > last.end + 2 * n) v.pause();
+}
+setInterval(skipCheck, 200);
+
+// ---------- shots
+function save() {
+  const clean = G.shots.map(({cand, ...x}) => x);
+  fetch(`/api/tool/shots`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({game: G.game, alt: !!ALT, shots: clean})})
+    .then(r => { if (!r.ok) toast("NOT SAVED"); });
+}
+function snapshot() { return G.shots.map(({cand, ...x}) => JSON.parse(JSON.stringify(x))); }
+const MERGE = 10;   // s: a tagged goal up to this long before the clock stop is that goal
+// a tagged shot just before a known goal of that team becomes the goal (also when it is
+// changed to G later): the goal keeps its time, takes the position and shooter; the tag goes
+function sf(s) { return s.shot_frame != null ? s.shot_frame : s.frame; }   // goals: frame = clock stop
+function mergeGoal(s, open) {
+  if (s.source !== "tag" || !(s.outcome === "goal" || open)) return false;
+  const gl = G.goals.find(g => g.team === s.team && g.frame - s.frame >= -G.fps && g.frame - s.frame <= MERGE * G.fps);
+  const old = gl && G.shots.find(x => x.source === "goal" && x.frame === gl.frame);
+  if (!old) return false;
+  old.x_m = s.x_m; old.y_m = s.y_m; if (s.manual) old.manual = true; else delete old.manual; if (s.team === "own" && s.shooter) old.shooter = s.shooter;
+  old.cand = s.cand; old.pick = s.pick; old.shot_frame = s.frame;
+  const i = G.shots.indexOf(s); if (i >= 0) G.shots.splice(i, 1);
+  toast("→ goal"); sortSave(); sel = G.shots.indexOf(old); renderList(); renderCard();
+  return true;
+}
+function commit(s) {
+  undo.push(snapshot());
+  const [k, t] = clockAt(s.frame);
+  s.period = k; s.game_s = Math.round(t * 10) / 10; s.video_s = Math.round(s.frame / G.fps * 100) / 100;
+  if (mergeGoal(s, s.outcome == null)) return;
+  if (!G.shots.includes(s)) G.shots.push(s);
+  sortSave();
+  sel = G.shots.indexOf(s); renderList(); renderCard();   // stays selected: 1-4 / click correct it
+  toast(`${s.team === "own" ? (window.US_SHORT || "IBKW") : "opp"} ${s.shooter ? "#" + s.shooter + " " : ""}${s.outcome || "? (unfinished)"}`);
+}
+function sortSave() { G.shots.sort((a, b) => a.frame - b.frame); save(); renderList(); }
+function complete(s) { return s.outcome && (s.team === "opp" || s.shooter); }
+function setLoc(s) {
+  if (s.pick === -1 || s.manual) return;   // a clicked player / a hand-set position: keep that location
+  const p = (s.cand || []).find(c => s.team === "own" && c[1] === s.shooter)
+    || (s.team === "own" && s.shooter ? people(sf(s)).find(c => c[0] === 0 && c[1] === s.shooter) : null)
+    || (s.team === "opp" ? (s.cand || [])[s.pick || 0] : null);
+  if (p) { s.x_m = p[5]; s.y_m = p[6]; }
+  else if (s.team === "own" && s.shooter) toast(`#${s.shooter} not tracked here - position kept`);
+  else { s.x_m = null; s.y_m = null; }
+}
+function pickOf(s) {   // which candidate the stored location is (old entries)
+  if (s.pick != null || s.x_m == null || !s.cand) return;
+  const i = s.cand.findIndex(c => Math.abs(c[5] - s.x_m) < 0.05 && Math.abs(c[6] - s.y_m) < 0.05);
+  s.pick = i;
+}
+function newShot() {
+  if (card) { const c = card; card = null; commit(c); }   // unfinished: kept, "?" in the list
+  const fNow = frameNow(), f = Math.max(0, fNow - Math.round(delay * speed * G.fps));
+  const team = guessTeam(f);
+  card = {frame: f, team, shooter: null, outcome: null, source: "tag", cand: candidates(f, team)};
+  setLoc(card); grabStill(); renderCard();
+  const c = card;
+  ensure(f).then(() => { if (c.cand.length) return; c.team = guessTeam(f); c.cand = candidates(f, c.team);
+    setLoc(c); grabStill(c); renderCard(); });
+}
+// ---------- V: a zoomed loop of the chosen shooter (1.2 s before to 0.6 s after, half speed)
+let anim = false, animS = null, animT = null, animF = [0, 0], animRunning = false;
+function shooterId(s) {   // [team, id] of the chosen player at the shot moment
+  const f = sf(s), t = s.team === "own" ? 0 : 1;
+  if (t === 0) return s.shooter ? [0, s.shooter] : null;
+  if (s.pick != null && s.pick >= 0 && s.cand && s.cand[s.pick]) return [1, s.cand[s.pick][1]];
+  if (s.x_m == null) return null;
+  const ps = people(f).filter(q => q[0] === 1);
+  if (!ps.length) return null;
+  const q = ps.reduce((a, b) => Math.hypot(a[5] - s.x_m, a[6] - s.y_m) <= Math.hypot(b[5] - s.x_m, b[6] - s.y_m) ? a : b);
+  return [1, q[1]];
+}
+function startAnim(s) {
+  const id = shooterId(s); if (!id) return false;
+  const f = sf(s), f0 = f - Math.round(1.2 * G.fps), f1 = f + Math.round(0.6 * G.fps);
+  animS = s;
+  const ks = []; for (let k = Math.floor(f0 / 250); k <= Math.floor(f1 / 250); k++) ks.push(chunk(k));
+  Promise.all(ks).then(() => {
+    if (animS !== s) return;
+    let tr = [];
+    for (let fr = f0; fr <= f1; fr++) { const q = people(fr).find(p => p[0] === id[0] && p[1] === id[1]);
+      tr.push(q ? [q[2], q[3] - q[4] / 2, q[4]] : null); }
+    const ok = tr.findIndex(x => x); if (ok < 0) { animS = null; anim = false; toast("player not tracked here"); grabStill(s); return; }
+    for (let i = 0; i < tr.length; i++) if (!tr[i]) tr[i] = tr[i - 1] || tr[ok];   // gaps: hold
+    // camera: player center smoothed over +-0.3 s, one zoom for the whole loop
+    const n = Math.round(0.3 * G.fps), hmax = Math.max(...tr.map(q => q[2]));
+    const cam = tr.map((_, i) => { const w = tr.slice(Math.max(0, i - n), i + n + 1);
+      return [w.reduce((a, b) => a + b[0], 0) / w.length, w.reduce((a, b) => a + b[1], 0) / w.length]; });
+    animT = {tr, cam, hh: Math.max(260, hmax * 2.6)};
+    animF = [f0, f1, f];
+    v2.onseeked = null; v2.pause(); v2.playbackRate = 0.5; v2.currentTime = f0 / G.fps;
+    v2.play().catch(() => {});
+    const [k, t] = clockAt(f);
+    document.getElementById("stillcap").textContent =
+      `${id[0] === 0 ? "#" + id[1] : "opponent"} · P${k} ${fmt(t)} · 1.2 s before to 0.6 s after, ½ speed - V / click: still`;
+    if (!animRunning) { animRunning = true;
+      if (hasRVFC) v2.requestVideoFrameCallback(animTick); else requestAnimationFrame(animTick); }
+  });
+  return true;
+}
+function animDraw(fr) {
+  const [f0, f1, fs] = animF, {tr, cam, hh} = animT;
+  const i = Math.max(0, Math.min(tr.length - 1, fr - f0));
+  const ar = still.width / still.height, ww = hh * ar, x0 = cam[i][0] - ww / 2, y0 = cam[i][1] - hh / 2;
+  const sc = still.width / ww;
+  sx.fillStyle = "#000"; sx.fillRect(0, 0, still.width, still.height);
+  sx.drawImage(v2, x0, y0, ww, hh, 0, 0, still.width, still.height);
+  // which player: a green triangle above his head (his own, unsmoothed position)
+  const px = (tr[i][0] - x0) * sc, py = (tr[i][1] - tr[i][2] / 2 - y0) * sc - 12;
+  sx.fillStyle = "#3fae6b"; sx.strokeStyle = "#fff"; sx.lineWidth = 2;
+  sx.beginPath(); sx.moveTo(px - 14, py - 22); sx.lineTo(px + 14, py - 22); sx.lineTo(px, py); sx.closePath();
+  sx.fill(); sx.stroke();
+  // the shot moment: a green frame around the picture for 0.2 s
+  const near = Math.abs(fr - fs) <= Math.round(0.1 * G.fps);
+  sx.strokeStyle = near ? "#3fae6b" : "rgba(255,255,255,0.25)"; sx.lineWidth = near ? 10 : 2;
+  sx.strokeRect(0, 0, still.width, still.height);
+  const dt = (fr - fs) / G.fps;
+  sx.fillStyle = "rgba(20,12,29,0.75)"; sx.fillRect(10, 10, 120, 38);
+  sx.fillStyle = near ? "#3fae6b" : "#eee"; sx.font = '700 24px "League Spartan"'; sx.textAlign = "left";
+  sx.fillText(`${dt >= 0 ? "+" : "−"}${Math.abs(dt).toFixed(1)} s`, 22, 38);
+}
+// draw once per decoded video frame with that frame's own time, so crop and picture match
+const hasRVFC = "requestVideoFrameCallback" in HTMLVideoElement.prototype;
+function animTick(now, md) {
+  if (!anim || !animS || !animT) { animRunning = false; return; }
+  const [f0, f1] = animF;
+  const t = md ? md.mediaTime : v2.currentTime;
+  let fr = Math.round(t * G.fps);
+  if (fr >= f1 || fr < f0 - 2) { v2.currentTime = (f0 + 0.01) / G.fps; fr = f0; }
+  else animDraw(fr);
+  if (hasRVFC) v2.requestVideoFrameCallback(animTick); else requestAnimationFrame(animTick);
+}
+function toggleAnim() {
+  anim = !anim; const s = target();
+  if (!anim) { animS = null; v2.pause(); }
+  if (s) grabStill(s);
+  toast(anim ? "shooter loop (½ speed)" : "still");
+}
+still.addEventListener("click", toggleAnim);
+function grabStill(s) {
+  // the shot moment itself, at full resolution: a second video jumps there
+  s = s || card; if (!s) return;
+  if (anim && startAnim(s)) return;
+  animS = null; v2.pause();
+  const f = sf(s), cs = s.cand || [];
+  v2.onseeked = () => {
+    const pts = cs.length ? cs : people(f);
+    let xs = pts.map(p => p[2]), ys = pts.map(p => p[3]);
+    if (!xs.length) { xs = [1920]; ys = [1100]; }
+    let x0 = Math.min(...xs) - 250, x1 = Math.max(...xs) + 250, y0 = Math.min(...ys) - 380, y1 = Math.max(...ys) + 120;
+    const ar = still.width / still.height; let w = x1 - x0, h = y1 - y0;
+    if (w / h < ar) { const d = h * ar - w; x0 -= d / 2; w = h * ar; } else { const d = w / ar - h; y0 -= d / 2; h = w / ar; }
+    sx.fillStyle = "#000"; sx.fillRect(0, 0, still.width, still.height);
+    sx.drawImage(v2, x0, y0, w, h, 0, 0, still.width, still.height);
+    const sc = still.width / w;
+    for (const p of people(f)) marker(sx, p, X => (X - x0) * sc, Y => (Y - y0) * sc, 1.6, false);
+    const chosen = s.team === "own" ? cs.findIndex(p => p[1] === s.shooter) : (s.pick == null ? -2 : s.pick);
+    cs.forEach((p, i) => {
+      const x = (p[2] - x0) * sc, y = (p[3] - p[4] - y0) * sc - 34;
+      const on = i === chosen;
+      if (on) { sx.strokeStyle = "#3fae6b"; sx.lineWidth = 4; sx.strokeRect(x - 26 * 1, y + 22, 52, (p[4]) * sc + 8); }
+      sx.fillStyle = on ? "#3fae6b" : "#e0a040"; sx.beginPath(); sx.arc(x, y, on ? 18 : 15, 0, 7); sx.fill();
+      sx.fillStyle = "#140c1d"; sx.font = '700 20px "League Spartan"'; sx.textAlign = "center"; sx.fillText(i + 1, x, y + 7);
+    });
+  };
+  v2.currentTime = (f + 0.01) / G.fps;
+  const [k, t] = clockAt(f);
+  document.getElementById("stillcap").textContent = `shot at P${k} ${fmt(t)} (frame ${f}) - candidates 1-4`;
+}
+function renderCard() {
+  const c = document.getElementById("card");
+  const s = card || (sel >= 0 ? G.shots[sel] : null);
+  if (!s) { c.innerHTML = '<span class="cap">no open shot - <b>F</b> marks one</span>'; return; }
+  const [k, t] = clockAt(s.frame);
+  const cand = (s.cand || []).map((p, i) =>
+    `<span class="chip ${s.team === "own" ? (s.shooter === p[1] ? "pick" : "") : (s.pick === i ? "pick" : (s.pick == null && i === 0 ? "def" : ""))}">${i + 1}: ${s.team === "own" ? "#" + p[1] : "·"}</span>`).join("")
+    + (s.team === "opp" && s.pick === -1 ? '<span class="chip pick">clicked</span>' : "");
+  const outs = Object.entries(OUT).map(([key, o]) =>
+    `<span class="chip ${s.outcome === o ? "on" : ""} ${!s.outcome ? "need" : ""}">${key.toUpperCase()} ${o}</span>`).join("");
+  c.innerHTML = `<div class="row"><b>${card ? "new shot" : "saved - still editable (1-4, click, keys)"}</b> P${k} ${fmt(t)}
+     <span class="chip team-${s.team}">${s.team === "own" ? (window.US_SHORT || "IBKW") : "OPP"} (T)</span>
+     ${s.source === "goal" ? '<span class="chip on">goal (clock)</span>' + (s.shot_frame == null ? ' <span class="chip">shot moment unknown: tag it with F</span>' : "") : ""}</div>
+   <div class="row">shooter ${s.team === "own" ? "" : "(position; default 1)"} ${cand}
+     <span class="chip ${s.team === "own" && !s.shooter ? "need" : ""}">${s.shooter ? "#" + s.shooter : "Tab: number"}</span>${s.id_fixed ? ' <span class="chip">number corrected, location kept</span>' : ""}
+     <input id="numin" inputmode="numeric"></div>
+   <div class="row">${outs}</div>
+   <div class="row"><canvas id="posmap" width="400" height="200" title="click: set the shot position by hand (when the tracked position is wrong or missing)" style="width:200px;height:100px;cursor:crosshair;border-radius:4px;background:#2c5e3a"></canvas>
+     <span class="cap">${s.x_m == null ? "no position: click where the shot was taken" : s.manual ? 'position set by hand <a href="#" id="posreset" style="color:var(--ink2)">use the tracked one</a>' : "click the rink to set the position by hand"}</span></div>`;
+  drawPosMap(s);
+  const pr = document.getElementById("posreset");
+  if (pr) pr.onclick = ev => { ev.preventDefault(); delete s.manual; s.pick = null; setLoc(s); edited(s); };
+  const ni = document.getElementById("numin");
+  if (numMode) { ni.style.display = "inline-block"; ni.value = numBuf;
+    ni.title = numMode === "keep" ? "number only, location kept" : "number + that player's location"; ni.placeholder = numMode === "keep" ? "# only" : "#"; }
+}
+// #22: shot position by hand on a small rink (the game's size; y 0 = bench-side boards, drawn at the bottom)
+function drawPosMap(s) {
+  const c = document.getElementById("posmap"); if (!c) return;
+  const r = RK(), L = r.length, Wr = r.width, gw = r.goal_w || 1.6;
+  c.height = Math.round(c.width * (Wr + 1) / (L + 1)); c.style.height = (c.height / 2) + "px";
+  const x = c.getContext("2d"), W = c.width, H = c.height, m = 10, sc = (W - 2 * m) / L;
+  const P = (xm, ym) => [m + xm * sc, H - m - ym * sc];
+  x.clearRect(0, 0, W, H); x.strokeStyle = "rgba(255,255,255,.8)"; x.lineWidth = 2;
+  x.beginPath(); x.roundRect(m, m, L * sc, Wr * sc, 18); x.stroke();
+  x.beginPath(); x.moveTo(...P(L / 2, 0)); x.lineTo(...P(L / 2, Wr)); x.stroke();
+  const a0 = r.goal_line - 0.65, ad = r.area_depth, aw = r.area_width;
+  for (const x0 of [a0, L - a0 - ad]) { const [a, b] = P(x0, Wr / 2 + aw / 2); x.strokeRect(a, b, ad * sc, aw * sc); }   // goal areas
+  x.fillStyle = "rgba(255,255,255,.9)";
+  for (const x0 of [a0, L - r.goal_line]) { const [a, b] = P(x0, Wr / 2 + gw / 2); x.fillRect(a, b, 0.65 * sc, gw * sc); }    // goals
+  if (s.x_m != null) { const [a, b] = P(s.x_m, s.y_m); x.fillStyle = s.manual ? "#ffd23f" : (s.team === "own" ? "#b48be0" : "#eeebde");
+    x.beginPath(); x.arc(a, b, 8, 0, 7); x.fill(); x.strokeStyle = "#000"; x.lineWidth = 2; x.stroke(); }
+  c.onclick = e => {
+    const r = c.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width, py = (e.clientY - r.top) * H / r.height;
+    const xm = Math.round(Math.min(L, Math.max(0, (px - m) / sc)) * 100) / 100, ym = Math.round(Math.min(Wr, Math.max(0, (H - m - py) / sc)) * 100) / 100;
+    s.x_m = xm; s.y_m = ym; s.manual = true; s.pick = -1;
+    toast("position set by hand"); edited(s);
+  };
+}
+function renderList() {
+  const rows = G.shots.map((s, i) => {
+    const [k, t] = [s.period, s.game_s];
+    return `<tr data-i="${i}" class="${i === sel ? "sel" : ""} ${s.outcome === "goal" ? "goal" : ""}">
+      <td>${s.outcome === "goal" ? "GOAL" : ""}</td><td>P${k} ${fmt(t)}</td>
+      <td class="${s.team}">${s.team === "own" ? (window.US_SHORT || "IBKW") : "opp"}</td><td>${s.shooter ? "#" + s.shooter : ""}</td>
+      <td>${s.outcome || "?"}</td></tr>`;
+  }).join("");
+  const own = G.shots.filter(s => s.team === "own"), opp = G.shots.filter(s => s.team === "opp");
+  const on = a => a.filter(s => s.outcome === "saved" || s.outcome === "goal").length;
+  const gl = a => a.filter(s => s.outcome === "goal").length;
+  const sv = on(opp) ? ((on(opp) - gl(opp)) / on(opp) * 100).toFixed(0) + " %" : "–";
+  document.getElementById("list").innerHTML =
+    `<div class="cap">IBKW ${own.length} shots, ${on(own)} on goal, ${gl(own)} goals · opp ${opp.length} shots, ${on(opp)} on goal,
+      ${opp.filter(s => s.outcome === "wide" || s.outcome === "post").length} wide/post · our goalie SV ${sv}</div>
+     <table>${rows}</table>`;
+  document.querySelectorAll("#list tr").forEach(tr => tr.onclick = () => selectShot(+tr.dataset.i, true));
+}
+function selectShot(i, seek) {
+  card = null; sel = i; numMode = false;
+  if (i >= 0 && seek) { v.currentTime = Math.max(0, sf(G.shots[i]) / G.fps - 2); v.pause(); }
+  renderCard(); renderList();
+  if (i >= 0) { const s = G.shots[i];
+    ensure(sf(s)).then(() => { s.cand = candidates(sf(s), s.team); pickOf(s); grabStill(s); renderCard(); }); }
+  const tr = document.querySelector(`#list tr[data-i="${i}"]`); if (tr) tr.scrollIntoView({block: "nearest"});
+}
+function target() { return card || (sel >= 0 ? G.shots[sel] : null); }
+function edited(s) {
+  if (s === card) { if (complete(card)) { const c = card; card = null; commit(c); } else renderCard(); }
+  else { undo.push(snapshot()); if (!mergeGoal(s, false)) { sortSave(); renderCard(); } }
+}
+
+// ---------- keys
+document.addEventListener("keydown", e => {
+  if (!G) return;
+  const k = e.key, s = target();
+  if (numMode) {
+    if (/^[0-9]$/.test(k)) { numBuf = (numBuf + k).slice(0, 2); renderCard(); }
+    else if (k === "Backspace") { numBuf = numBuf.slice(0, -1); renderCard(); }
+    else if (k === "Enter" && s && numBuf && numMode === "keep") {   // number only: the tracked location stays (short ID error)
+      s.shooter = numBuf; s.team = "own"; s.pick = -1; s.id_fixed = true; numMode = false; edited(s); }
+    else if (k === "Enter" && s && numBuf) { s.shooter = numBuf; s.team = "own"; s.pick = null; delete s.id_fixed; setLoc(s); grabStill(s); numMode = false; edited(s); }
+    else if (k === "Escape") { numMode = false; renderCard(); }
+    e.preventDefault(); return;
+  }
+  const n = G.fps;
+  switch (k) {
+    case " ": v.paused ? v.play() : v.pause(); break;
+    case "ArrowRight": v.currentTime += e.shiftKey ? 10 : 2; break;
+    case "ArrowLeft": v.currentTime -= e.shiftKey ? 10 : 2; break;
+    case ".": v.pause(); v.currentTime += 1 / n; break;
+    case ",": v.pause(); v.currentTime -= 1 / n; break;
+    case "ArrowUp": setSpeed(SPEEDS.indexOf(speed) + 1); break;
+    case "ArrowDown": setSpeed(SPEEDS.indexOf(speed) - 1); break;
+    case "m": case "M": v.muted = !v.muted; toast(v.muted ? "sound off" : "sound on"); break;
+    case "v": case "V": toggleAnim(); break;
+    case "o": case "O": oppOnly = !oppOnly; toast("J / K: " + (oppOnly ? "opponent shots only" : "all shots")); break;
+    case "a": case "A": skip = !skip; toast("skip stoppages " + (skip ? "on" : "off")); break;
+    case "-": delay = Math.max(0, delay - 0.1); toast(`delay ${delay.toFixed(1)} s`); break;
+    case "+": case "=": delay = Math.min(3, delay + 0.1); toast(`delay ${delay.toFixed(1)} s`); break;
+    case "f": case "F": sel = -1; newShot(); renderList(); break;
+    case "t": case "T": if (s) { s.team = s.team === "own" ? "opp" : "own"; s.cand = candidates(sf(s), s.team);
+        if (s.team === "opp") s.shooter = null; s.pick = null; setLoc(s); grabStill(s); edited(s); } break;
+    case "1": case "2": case "3": case "4":
+      if (s && s.cand && s.cand[+k - 1]) { const p = s.cand[+k - 1]; delete s.id_fixed; if (s.team === "own") s.shooter = p[1];
+        s.pick = +k - 1; s.x_m = p[5]; s.y_m = p[6]; delete s.manual;
+        toast(s.team === "own" ? `shooter #${p[1]}` : `opponent shooter: ${k}`); grabStill(s); edited(s); }
+      else if (s) toast(`no candidate ${k}`); break;
+    case "Tab": if (s) { numMode = e.shiftKey ? "keep" : true; numBuf = ""; renderCard(); } break;
+    case "s": case "S": case "w": case "W": case "b": case "B": case "x": case "X": case "g": case "G":
+      if (s) { s.outcome = OUT[k.toLowerCase()]; if (s.team === "opp") setLoc(s); edited(s); } break;
+    case "Backspace": case "Delete":
+      if (card) { card = null; renderCard(); toast("discarded"); }
+      else if (sel >= 0) { undo.push(snapshot()); G.shots.splice(sel, 1); sel = -1; sortSave(); renderCard(); toast("deleted"); }
+      break;
+    case "z": case "Z": if (undo.length) { G.shots = undo.pop(); card = null; sel = -1; save(); renderList(); renderCard(); toast("undone"); } break;
+    case "j": case "J": case "k": case "K": {
+      const f = frameNow(), fwd = k.toLowerCase() === "k";
+      const ok = x => !oppOnly || x.team === "opp";
+      let i = fwd ? G.shots.findIndex(x => ok(x) && sf(x) > f + n * 2.5) : G.shots.map(x => ok(x) && sf(x) < f - n * 0.5).lastIndexOf(true);
+      if (i >= 0) selectShot(i, true); break; }
+    case "Escape": card = null; sel = -1; renderCard(); renderList(); break;
+    case "h": case "H": case "?": document.getElementById("help").classList.toggle("on"); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+mc.addEventListener("click", e => {   // click a player: shooter of the open / selected shot
+  const s = target(); if (!s) return;
+  const r = mc.getBoundingClientRect();
+  // CSS px -> canvas px with the canvas's actual scale (the layout can stretch it)
+  const px = ((e.clientX - r.left) * mc.width / r.width - view.ox) / view.s;
+  const py = ((e.clientY - r.top) * mc.height / r.height - view.oy) / view.s;
+  let best = null, bd = 1e9;
+  for (const p of people(frameNow())) { const d = Math.hypot(p[2] - px, p[3] - p[4] / 2 - py); if (d < bd) { bd = d; best = p; } }
+  if (!best || bd > 150) { clickFx = {p: null, x: px, y: py, t0: performance.now()}; return; }
+  clickFx = {p: [best[0], best[1]], x: best[2], y: best[3] - best[4] / 2, t0: performance.now()};
+  delete s.id_fixed;
+  if (best[0] === 0) { s.team = "own"; s.shooter = best[1]; } else { s.team = "opp"; s.shooter = null; }
+  // location: where that player was at the shot moment
+  // (an opponent has no number: the nearest opponent box at the shot moment)
+  // (opponents carry their track id, so this is the same player, not just someone nearby)
+  const at = people(sf(s)).find(q => q[0] === best[0] && q[1] === best[1]);
+  if (!at) { toast("that player is not tracked at the shot moment - pick 1-4"); return; }
+  s.x_m = at[5]; s.y_m = at[6]; delete s.manual;
+  s.pick = (s.cand || []).findIndex(c => c[0] === at[0] && c[1] === at[1]);
+  grabStill(s);
+  toast(best[0] === 0 ? `shooter #${best[1]}` : "opponent shooter (location)");
+  edited(s);
+});
+tl.addEventListener("click", e => {
+  const r = tl.getBoundingClientRect(), n = G.periods[G.periods.length - 1].end + 250;
+  v.currentTime = (e.clientX - r.left) / r.width * n / G.fps;
+});
+
+// ---------- games
+function openGame(i) {
+  gi = i; G = games[i]; card = null; sel = -1; undo = [];
+  for (const k in pos) delete pos[k]; for (const k in loading) delete loading[k];
+  // goals of the game clock go into the list once (with the platform's scorer)
+  // (not when a tagged goal of that team up to MERGE s before it replaced it)
+  for (const gl of G.goals) if (!G.shots.some(s => (s.source === "goal" && s.frame === gl.frame)
+      || (s.source === "tag" && s.outcome === "goal" && s.team === gl.team
+          && gl.frame - s.frame >= -G.fps && gl.frame - s.frame <= MERGE * G.fps)))
+    G.shots.push({frame: gl.frame, team: gl.team, shooter: gl.team === "own" ? gl.scorer : null, outcome: "goal",
+                  source: "goal", period: gl.period, game_s: gl.game_s, video_s: gl.frame / G.fps, x_m: gl.x_m, y_m: gl.y_m});
+  G.shots.sort((a, b) => a.frame - b.frame);
+  v.src = `/api/media?game=${encodeURIComponent(G.game)}&key=${G.video_key}`; v2.src = v.src; v.playbackRate = speed;
+  v.addEventListener("loadedmetadata", () => { v.currentTime = (G.periods[0].start - 2 * G.fps) / G.fps; v.playbackRate = speed; }, {once: true});
+  document.querySelectorAll("#tabs .tab").forEach((t, j) => t.classList.toggle("on", j === i));
+  fit(); save(); renderList(); renderCard();
+  const q = QS.get("shot");                 // ?shot=<n>: open with that shot selected
+  if (q != null && G.shots[+q]) { sel = +q; QS.delete("shot"); renderList(); renderCard(); }
+}
+document.getElementById("help").innerHTML = `<h2>Shot tagging</h2><table>
+<tr><td>rink map</td><td>in the shot card: click where the shot was taken when the tracked position is wrong or missing (yellow dot = set by hand; the shot map, xG and the table use it; later data updates never move it). "use the tracked one" undoes it</td></tr>
+<tr><td><kbd>F</kbd></td><td>shot - at the moment of the shot; the time goes back by your delay (<kbd>-</kbd> <kbd>+</kbd>), the team is guessed from the goal the play is at</td></tr>
+<tr><td><kbd>1</kbd>-<kbd>4</kbd></td><td>shooter: the numbered candidates (still on the right, orange circles); <kbd>Tab</kbd> + number + <kbd>Enter</kbd> for anybody else (<kbd>⇧Tab</kbd>: only the number changes, the location stays - for a short ID error of the tracking), or click the player in the big picture. Theirs: picks the position only (default: candidate 1, nearest our goal)</td></tr>
+<tr><td></td><td>after it is saved the entry stays selected until the next <kbd>F</kbd>: <kbd>1</kbd>-<kbd>4</kbd>, a click or an outcome key still correct it</td></tr>
+<tr><td></td><td><kbd>F</kbd> again before an entry is complete keeps it as unfinished ("?" in the list) - fill it in later via <kbd>J</kbd> / <kbd>K</kbd></td></tr>
+<tr><td><kbd>S</kbd> <kbd>W</kbd> <kbd>B</kbd> <kbd>X</kbd> <kbd>G</kbd></td><td>saved (on goal) · wide · blocked · post · goal</td></tr>
+<tr><td><kbd>T</kbd></td><td>other team</td></tr>
+<tr><td></td><td>complete (ours: shooter + outcome, theirs: outcome) = saved, nothing to confirm; keys in any order; the video keeps running</td></tr>
+<tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>previous / next shot: selected, video 2 s before it; the same keys change it; <kbd>⌫</kbd> deletes, <kbd>Esc</kbd> leaves it</td></tr>
+<tr><td><kbd>V</kbd></td><td>the still becomes a zoomed loop of the chosen shooter (1.2 s before to 0.6 s after the shot, half speed; green frame = shot moment); <kbd>V</kbd> or a click on it: back to the still</td></tr>
+<tr><td><kbd>O</kbd></td><td><kbd>J</kbd> / <kbd>K</kbd> step through opponent shots only (on / off)</td></tr>
+<tr><td><kbd>Z</kbd></td><td>undo</td></tr>
+<tr><td><kbd>Space</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>,</kbd> <kbd>.</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>play · 2 s (⇧ 10 s) · one frame · speed</td></tr>
+<tr><td><kbd>M</kbd></td><td>sound on / off (the camera sound; at higher speeds the pitch stays)</td></tr>
+<tr><td><kbd>A</kbd></td><td>skip stoppages and the time between periods (on by default)</td></tr>
+<tr><td></td><td>Goals are already listed (game clock + scorer from the scoring platform). A shot marked up to 10 s before a goal's clock stop becomes that goal (its time stays the goal time, position and shooter come from your tag; also when you change a shot to G later).</td></tr>
+</table><p>Everything is saved immediately (shots/shots.json in the game folder). <kbd>H</kbd> closes this.</p>`;
+fetch(`/api/tool/shots?game=${encodeURIComponent(GAME)}${ALT}`).then(r => r.json()).then(d => {
+  if (d.error) { document.body.innerHTML = `<p style="padding:30px">${d.error} <a href="/#tools/shots" style="color:#a77fd8">back to the Studio</a></p>`; return; }
+  d = [d]; games = d;
+  document.getElementById("tabs").innerHTML = d.map((g, i) => `<span class="tab">${g.game}</span>`).join(" ");
+  document.querySelectorAll("#tabs .tab").forEach((t, i) => t.onclick = () => openGame(i));
+  fit(); openGame(0); requestAnimationFrame(loop);
+});
+addEventListener("resize", fit);
+new ResizeObserver(() => { const r = mc.getBoundingClientRect();
+  if (Math.abs(r.width * devicePixelRatio - mc.width) > 2) fit(); }).observe(mc);
+</script></body></html>

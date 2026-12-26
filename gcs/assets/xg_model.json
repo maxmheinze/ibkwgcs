@@ -1,0 +1,46 @@
+{
+ "about": "Expected goals: shape (distance, visible goal angle, behind the line) fitted on a professional league's shot maps; level and slope refitted on IBK W\u00e4hring's tagged shots. Only the coefficients are shipped, no shot data.",
+ "goal": {
+  "x": 3.5,
+  "y": 10.0,
+  "half_width": 0.8
+ },
+ "shape": {
+  "knots": [
+   2.0,
+   4.0,
+   6.0,
+   9.0,
+   13.0
+  ],
+  "w": [
+   -0.111137,
+   -0.295385,
+   -0.037786,
+   0.142478,
+   -0.049552,
+   0.07423,
+   0.238511,
+   -0.143953,
+   -0.150965
+  ]
+ },
+ "recal": {
+  "model": "level+slope",
+  "cols": [
+   "one",
+   "s"
+  ],
+  "w": [
+   -0.753191,
+   0.558123
+  ],
+  "se": [
+   0.523064,
+   0.230525
+  ],
+  "shots": 301,
+  "goals": 36
+ },
+ "rebound_s": 3.0
+}

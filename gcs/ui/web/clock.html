@@ -1,0 +1,161 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Clock editor</title>
+<link rel="stylesheet" href="/assets/tool.css">
+<style>
+#wrap{display:grid;grid-template-columns:1fr 440px}
+#left{display:flex;flex-direction:column;min-width:0;padding:10px 12px}
+video{width:100%;aspect-ratio:16/9;max-height:calc(100vh - var(--bar-h) - 150px);background:#000;border-radius:6px}
+#tl{width:100%;height:54px;margin-top:8px;cursor:pointer;background:var(--panel);border-radius:6px}
+#bar{display:flex;gap:8px;align-items:center;padding:8px 0;color:var(--muted);font-size:13px;flex-wrap:wrap}
+#right{display:flex;flex-direction:column;min-height:0}
+#vw{position:relative}.boards{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;pointer-events:none}
+canvas.b{height:24vh;background:#000;border:2px solid var(--goal);border-radius:6px}
+#clock{display:flex;align-items:baseline;gap:14px;padding:10px 14px;border-bottom:1px solid var(--line)}
+#clock .t{font-weight:700;font-size:44px;font-variant-numeric:tabular-nums}#clock .s{font-size:15px}
+.run{color:var(--ok)}.stop{color:var(--bad)}
+#sum{padding:8px 14px;font-size:13px;border-bottom:1px solid var(--line)}
+#list{overflow:auto;flex:1;padding:4px 0}
+.ev{display:grid;grid-template-columns:20px 62px 70px 1fr;gap:6px;padding:3px 14px;cursor:pointer;align-items:center;font-variant-numeric:tabular-nums}
+.ev:hover{background:var(--hl2)}.ev.sel{background:var(--hl)}.ev.bad{outline:1px solid var(--bad)}
+.ev select{height:26px}
+.ph{padding:10px 14px 2px;font-weight:600;color:var(--own)}
+.goal{padding:2px 14px 2px 34px;color:var(--goal);cursor:pointer;font-size:13px}.goal:hover{text-decoration:underline}
+#keys{padding:10px 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);line-height:1.9}
+</style></head><body><div class="tbar"><a class="back" id="backbtn" href="/#tools/stops">&larr; Back to the Studio</a><span class="ttl">Clock stops and goals</span><span class="sub" id="gtitle"></span></div><div id="wrap" class="tpage">
+<div id="left"><div id="vw"><video id="v" preload="auto"></video><div class="boards" id="boards"></div></div><canvas id="tl"></canvas>
+<div id="bar"><span id="pos"></span><span id="speed">1×</span><span class="spacer" style="flex:1"></span>
+<button class="btn ghost" id="clearbtn">Clear all marks</button><button class="btn ghost" id="srcbtn"></button><button class="btn" id="savebtn">Save</button><button class="btn primary" id="donebtn">Save + mark done</button></div></div>
+<div id="right" class="panel">
+<div id="clock"><span class="t" id="ct">–</span><span class="s" id="cs"></span></div>
+<div id="sum"></div><div id="list"></div>
+<div id="keys"><kbd>S</kbd> clock stops here · <kbd>R</kbd> clock runs here · <kbd>Del</kbd> remove selected<br>
+<kbd>1</kbd> our goal <kbd>2</kbd> their goal <kbd>3</kbd> timeout <kbd>4</kbd> penalty <kbd>5</kbd> period end <kbd>6</kbd> other <kbd>0</kbd> none (on the selected stop)<br>
+<kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> 1 s (<kbd>⇧</kbd> 5 s) · <kbd>,</kbd><kbd>.</kbd> 1 frame · <kbd>+</kbd><kbd>-</kbd> speed · <kbd>N</kbd>/<kbd>P</kbd> next / previous mark · <kbd>[</kbd><kbd>]</kbd> nudge selected mark 1 frame</div></div></div>
+<div id="toast" class="toast"></div>
+<script>
+const GAME=new URLSearchParams(location.search).get("game");
+const $=id=>document.getElementById(id), v=$("v");
+let D, FPS, P=[], sel=null, rate=1;
+const src=new URLSearchParams(location.search).get("src")||"game";
+const fmt=s=>{s=Math.max(0,s);const m=Math.floor(s/60),x=Math.floor(s%60);return m+":"+String(x).padStart(2,"0")};
+const vfmt=f=>{const s=f/FPS,h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=(s%60).toFixed(2).padStart(5,"0");return (h?h+":"+String(m).padStart(2,"0"):m)+":"+x};
+const frame=()=>Math.floor(v.currentTime*FPS+1e-3);
+function seekF(f){v.currentTime=(f+0.5)/FPS}
+function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",2500)}
+
+function fromClock(c){            // app clock -> marks per period
+  return D.periods.map((p,k)=>{
+    const q=(c.periods||[])[k], ev=[];
+    if(!q){ev.push({f:p.start_frame,kind:"run"});return {start_frame:p.start_frame,end_frame:p.end_frame,events:ev}}
+    const ty=q.types||[];let startsStopped=false;
+    q.stops.forEach(([a,b],j)=>{
+      if(a<=q.start_frame){startsStopped=true}else ev.push({f:a,kind:"stop",type:ty[j]||null});
+      if(b<q.end_frame)ev.push({f:b,kind:"run"});
+    });
+    if(!startsStopped)ev.unshift({f:q.start_frame,kind:"run"});
+    return {start_frame:p.start_frame,end_frame:p.end_frame,events:ev};
+  });
+}
+function compute(p){              // running segments, game time function, flags
+  const ev=[...p.events].sort((a,b)=>a.f-b.f);let state="stop",since=p.start_frame,t=0;const run=[],bad=new Set();
+  for(const x of ev){
+    if(x.kind===state){bad.add(x);continue}
+    if(x.kind==="run"){state="run";since=x.f}else{run.push([since,x.f,t]);t+=(x.f-since)/FPS;state="stop";since=x.f}
+  }
+  if(state==="run"){run.push([since,p.end_frame,t]);t+=(p.end_frame-since)/FPS}
+  return {run,total:t,bad,ev};
+}
+function timeAt(f){
+  for(let k=0;k<P.length;k++){const p=P[k];if(f<p.start_frame||f>p.end_frame)continue;
+    const c=compute(p);let last=0;
+    for(const [a,b,t] of c.run){if(f>=a&&f<b)return {k,t:t+(f-a)/FPS,running:true};if(f>=b)last=t+(b-a)/FPS}
+    return {k,t:last,running:false}}
+  return null;
+}
+function frameAt(k,gs){const c=compute(P[k]);for(const [a,b,t] of c.run){const d=(b-a)/FPS;if(gs>=t&&gs<=t+d)return a+Math.round((gs-t)*FPS)}return null}
+
+function drawBoards(){
+  const sc=v.videoWidth/(D.src_width||3840);if(!sc)return;
+  D.boards.forEach((b,i)=>{const cv=$("b"+i),x=cv.getContext("2d");x.imageSmoothingQuality="high";
+    x.drawImage(v,b[0]*sc,b[1]*sc,b[2]*sc,b[3]*sc,0,0,cv.width,cv.height)});
+}
+function drawTL(){
+  const cv=$("tl"),W=cv.width=cv.clientWidth*2,H=cv.height=108,x=cv.getContext("2d"),N=v.duration*FPS||1;
+  const X=f=>f/N*W;x.fillStyle="#221830";x.fillRect(0,0,W,H);
+  P.forEach(p=>{x.fillStyle="#5a2a2a";x.fillRect(X(p.start_frame),20,X(p.end_frame)-X(p.start_frame),60);
+    const c=compute(p);x.fillStyle="#2f7a45";c.run.forEach(([a,b])=>x.fillRect(X(a),20,Math.max(1,X(b)-X(a)),60));
+    p.events.forEach(e=>{if(e.type&&e.type.includes("goal")){x.fillStyle="#f2c14e";x.fillRect(X(e.f)-2,0,4,20)}});});
+  x.fillStyle="#fff";x.fillRect(X(frame())-1,0,3,H);
+}
+function render(){
+  const f=frame(),r=timeAt(f);
+  $("pos").textContent="video "+vfmt(f)+"  · frame "+f;
+  if(r){$("ct").textContent="P"+(r.k+1)+"  "+fmt(r.t);$("ct").className="t "+(r.running?"run":"stop");$("cs").innerHTML=r.running?'<span class="run">▶ running</span>':'<span class="stop">■ stopped</span>'}
+  else{$("ct").textContent="–";$("ct").className="t muted";$("cs").textContent="outside the periods"}
+  drawBoards();drawTL();
+}
+function renderList(){
+  const L=$("list");let h="";
+  const S=D.period_s;
+  $("sum").innerHTML=P.map((p,k)=>{const c=compute(p),d=c.total-S;return `P${k+1}: ${fmt(c.total)} of ${fmt(S)} `+(Math.abs(d)<3?'<span class="run">✓</span>':`<span class="stop">(${d>0?"+":"−"}${Math.abs(d).toFixed(0)} s)</span>`)}).join(" · ")
+    +` · goals typed ${P.reduce((n,p)=>n+p.events.filter(e=>e.type==="our goal"||e.type==="their goal").length,0)} of ${D.flash_goals.length}`;
+  P.forEach((p,k)=>{const c=compute(p);h+=`<div class="ph">Period ${k+1} <span class="muted">(${vfmt(p.start_frame)} – ${vfmt(p.end_frame)})</span></div>`;
+    D.flash_goals.filter(g=>g.period===k+1).forEach(g=>{h+=`<div class="goal" data-k="${k}" data-gs="${g.game_s}">⚽ ${fmt(g.game_s)} ${g.team==="own"?"IBKW":"them"} #${g.scorer||"?"} → jump</div>`});
+    (D.penalties||[]).filter(g=>g.period===k+1).forEach(g=>{h+=`<div class="goal" data-k="${k}" data-gs="${g.game_s}">⏱ penalty ${fmt(g.game_s)} ${g.team==="own"?"IBKW":"them"} #${g.player||"?"} ${g.minutes}′ → jump</div>`});
+    c.ev.forEach(e=>{const i=p.events.indexOf(e),t=timeAt(e.f);
+      h+=`<div class="ev ${sel&&sel.e===e?"sel":""} ${c.bad.has(e)?"bad":""}" data-k="${k}" data-i="${i}"><span class="${e.kind}">${e.kind==="run"?"▶":"■"}</span><span>${t?fmt(t.t):""}</span><span class="muted">${vfmt(e.f)}</span>`
+        +(e.kind==="stop"?`<select data-k="${k}" data-i="${i}"><option value="">–</option>${D.types.map(x=>`<option ${e.type===x?"selected":""}>${x}</option>`).join("")}</select>`:`<span class="muted">${c.bad.has(e)?"duplicate: ignored":"runs"}</span>`)+`</div>`});
+  });
+  L.innerHTML=h;
+}
+function persist(){localStorage.setItem("clock_edit",JSON.stringify(P))}
+function changed(){persist();renderList();render()}
+function curPeriod(f){return P.findIndex(p=>f>=p.start_frame&&f<=p.end_frame)}
+function mark(kind){
+  const f=frame(),k=curPeriod(f);if(k<0){toast("outside the play periods");return}
+  const e={f,kind,type:null};P[k].events.push(e);sel={k,e};changed();
+}
+function allMarks(){return P.flatMap((p,k)=>p.events.map(e=>({k,e}))).sort((a,b)=>a.e.f-b.e.f)}
+async function save(done){
+  const r=await fetch("/api/tool/clock_edit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({game:GAME,periods:P,done})});
+  const d=await r.json();toast(d.ok?`Saved: ${d.game_seconds.map(fmt).join(" / ")}, ${d.goals} goals${done?" · marked done":""}`:"save failed");
+}
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="SELECT")return;
+  const k=e.key,f=frame();let used=true;
+  if(k===" ")v.paused?v.play():v.pause();
+  else if(k==="ArrowRight")seekF(f+(e.shiftKey?5:1)*FPS);
+  else if(k==="ArrowLeft")seekF(f-(e.shiftKey?5:1)*FPS);
+  else if(k===".")seekF(f+1);else if(k===",")seekF(f-1);
+  else if(k==="s"||k==="S")mark("stop");else if(k==="r"||k==="R")mark("run");
+  else if((k==="Delete"||k==="Backspace")&&sel){const p=P[sel.k];p.events.splice(p.events.indexOf(sel.e),1);sel=null;changed()}
+  else if(/^[0-6]$/.test(k)&&sel&&sel.e.kind==="stop"){sel.e.type=k==="0"?null:D.types[+k-1];changed()}
+  else if((k==="["||k==="]")&&sel){sel.e.f+=k==="]"?1:-1;seekF(sel.e.f);changed()}
+  else if(k==="+"||k==="="){rate=Math.min(16,rate*2);v.playbackRate=rate;$("speed").textContent=rate+"×"}
+  else if(k==="-"){rate=Math.max(.25,rate/2);v.playbackRate=rate;$("speed").textContent=rate+"×"}
+  else if(k==="n"||k==="N"||k==="p"||k==="P"){const m=allMarks(),fwd=k.toLowerCase()==="n";const x=fwd?m.find(a=>a.e.f>f+1):m.reverse().find(a=>a.e.f<f-1);if(x){sel=x;seekF(x.e.f);renderList()}}
+  else used=false;
+  if(used)e.preventDefault();
+});
+$("list").addEventListener("click",e=>{
+  const g=e.target.closest(".goal");if(g){const fa=frameAt(+g.dataset.k,+g.dataset.gs);if(fa==null)toast("this time is not reached with the current marks");else seekF(fa-3*FPS);return}
+  if(e.target.tagName==="SELECT")return;
+  const r=e.target.closest(".ev");if(!r)return;const k=+r.dataset.k,ev=P[k].events[+r.dataset.i];sel={k,e:ev};seekF(ev.f);renderList();
+});
+$("list").addEventListener("change",e=>{if(e.target.tagName!=="SELECT")return;const ev=P[+e.target.dataset.k].events[+e.target.dataset.i];ev.type=e.target.value||null;changed()});
+$("tl").addEventListener("click",e=>{const r=e.target.getBoundingClientRect();seekF(Math.round((e.clientX-r.left)/r.width*v.duration*FPS))});
+$("clearbtn").onclick=()=>{if(confirm("Remove every mark? (The clock file only changes when you save.)")){P.forEach(p=>p.events=[]);sel=null;changed()}};
+$("savebtn").onclick=()=>save(false);$("donebtn").onclick=()=>save(true);
+$("srcbtn").textContent=src==="game"?"use 1080p copy":"use 4K video";$("srcbtn").onclick=()=>location.search="?game="+encodeURIComponent(GAME)+(src==="game"?"&src=view":"&src=game");
+(async()=>{
+  D=await(await fetch("/api/tool/clock_edit?game="+encodeURIComponent(GAME))).json();FPS=D.fps;document.title="Clock · "+D.title;$("gtitle").textContent=D.title;
+  const saved=localStorage.getItem("clock_edit");
+  P=saved&&confirm("Continue with the unsaved marks from last time? (Cancel = start from the clock file)")?JSON.parse(saved):fromClock(D.clock);
+  $("boards").innerHTML=D.boards.map((b,i)=>`<canvas class="b" id="b${i}" width="${Math.min(880,b[2]*6)}" height="${Math.round(Math.min(880,b[2]*6)*b[3]/b[2])}"></canvas>`).join("");
+  renderList();render();
+  v.src="/api/media?game="+encodeURIComponent(GAME)+"&key="+(src==="view"?"view":"video");
+  v.addEventListener("loadedmetadata",()=>{seekF(P[0]?P[0].start_frame:0);renderList()});
+  v.addEventListener("seeked",render);
+  const loop=()=>{render();v.requestVideoFrameCallback(loop)};v.requestVideoFrameCallback(loop);
+  window.addEventListener("resize",render);
+})();
+</script></body></html>

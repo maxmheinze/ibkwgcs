@@ -1,0 +1,12 @@
+# compute module: detection, identification, ball (GPU machines; PyTorch)
+torch==2.14.1
+torchvision==0.29.1
+ultralytics==8.4.177
+# easyocr without its own OpenCV (opencv-python-headless would shadow opencv-python):
+#   pip install --no-deps easyocr==1.7.2  + the packages below
+python-bidi
+pyclipper
+shapely
+scikit-image
+PyYAML
+ninja

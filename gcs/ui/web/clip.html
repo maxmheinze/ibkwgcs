@@ -1,0 +1,783 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Clips</title>
+<link rel="stylesheet" href="/assets/tool.css">
+<script src="/assets/ytvideo.js"></script>
+<style>
+#wrap{display:grid;grid-template-columns:1fr 430px}
+#main{display:flex;flex-direction:column;min-width:0;padding:10px 12px;gap:8px;overflow:auto}
+#stagewrap{display:flex;justify-content:center;flex-shrink:0}
+#stage{position:relative;background:#000;border-radius:8px;overflow:hidden;aspect-ratio:16/9;max-height:calc(100vh - var(--bar-h) - 330px);width:100%}
+#stage video,#stage img.full,#ythost,#ythost iframe{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;border:0;display:block}
+#stage video.strip{object-fit:fill}
+#ov{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+#gap{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#eee;background:rgba(0,0,0,.72);font-size:15px;text-align:center;padding:20px;pointer-events:none}
+#tags{position:absolute;left:12px;top:10px;font-weight:700;font-size:15px;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none}
+#transport{display:flex;gap:8px;align-items:center;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;flex-wrap:wrap}
+#transport b{color:var(--text)}
+#tlwrap{position:relative;overflow-x:auto;overflow-y:hidden;background:var(--panel);border-radius:8px;flex-shrink:0}
+#tlspace{height:1px}
+#tl{position:sticky;left:0;display:block;cursor:pointer}
+#tlbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
+#selbox{display:flex;gap:8px;align-items:center;min-height:30px;font-size:13px;flex-wrap:wrap}
+#side{overflow:auto;padding:12px 14px}
+h2{font-size:12px;text-transform:uppercase;color:var(--muted);margin:18px 0 6px;letter-spacing:.05em;font-weight:600;display:flex;gap:8px;align-items:center}
+h2:first-child{margin-top:0}
+label{display:block;margin:8px 0 3px;color:var(--text);font-size:13px}
+label.ck{display:flex;gap:6px;align-items:center;cursor:pointer;margin:5px 0}
+#side input[type=text],#side select{width:100%}
+.row{display:flex;gap:6px;align-items:center}.row>*{flex:1}.row.w{flex-wrap:wrap}.row.w>*{flex:1 1 auto}
+.h{color:var(--muted);font-size:12px;line-height:1.45}
+#list{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;max-height:260px;overflow-y:auto}
+.cl{display:grid;grid-template-columns:22px 24px 1fr auto;gap:8px;align-items:center;padding:6px 8px;border-top:1px solid var(--line);cursor:pointer;font-size:13px}
+.cl:first-child{border-top:0}.cl:hover{background:var(--hl2)}.cl.sel{background:var(--hl)}
+.cl .n{color:var(--muted);text-align:right}.cl .m{color:var(--muted);font-size:12px;white-space:nowrap}
+.cl.out .t{opacity:.55}
+.badge{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:8px;background:var(--hl2);color:var(--muted);margin-left:4px;vertical-align:1px}
+.box{background:var(--panel2);border-radius:8px;padding:8px 10px}
+#msg{font-size:13px;color:var(--ok)}#msg.err{color:var(--bad)}
+.seg{display:inline-flex;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:2px;gap:2px}
+.seg button{background:transparent;border:0;border-radius:6px;padding:0 10px;height:28px;white-space:nowrap;color:rgba(238,235,222,.75);cursor:pointer;font-size:13px}
+.seg button.on{background:var(--purple-l);color:var(--text)}
+.seg button .dot{display:inline-block;width:6px;height:6px;border-radius:3px;background:#f2c14e;margin-left:5px;vertical-align:2px}
+#pvwrap{display:flex;justify-content:center;margin:8px 0 2px}
+#pv{background:#000;border-radius:6px;display:block}
+.nums{display:flex;flex-wrap:wrap;gap:4px}.nums label{margin:0;background:var(--panel);padding:3px 7px;border-radius:5px;cursor:pointer;display:flex;gap:4px;align-items:center}
+#ovbox input[data-o=from],#ovbox input[data-o=to]{width:60px!important;display:inline-block}
+#modal{position:fixed;inset:0;background:rgba(10,6,16,.86);display:none;align-items:center;justify-content:center;z-index:50;flex-direction:column;gap:10px}
+#modal img{max-width:92vw;max-height:84vh;border-radius:6px;background:#000}
+#keys{display:none;font-size:12px;color:var(--muted);columns:2;gap:16px;margin-top:6px}
+#keys kbd{color:var(--goal);background:none;border:0;padding:0;font:12px ui-monospace,Menlo,monospace;display:inline-block;min-width:64px}
+</style></head><body>
+<div class="tbar"><a class="back" id="back" href="/#export/highlights">&larr; Back to the Studio</a><span class="ttl">Clips</span><span class="sub" id="gtitle"></span><span class="sp"></span>
+<span id="msg"></span><button class="btn ghost" id="discard">Discard changes</button><button class="btn primary" id="save">Save</button></div>
+<div id="wrap" class="tpage">
+<div id="main">
+  <div id="stagewrap"><div id="stage"><img id="still" class="full" style="display:none" alt=""><video id="vid" muted playsinline preload="auto"></video><video id="camv" muted playsinline preload="auto" style="display:none"></video><div id="ythost" style="display:none"></div><canvas id="ov"></canvas><div id="gap"></div><div id="tags"></div></div></div>
+  <div id="transport"><button class="btn sm" id="play">▶ Play the clip</button><button class="btn sm ghost" id="playr">⟲ Play the replay</button><button class="btn sm ghost" id="pause">❚❚ Pause</button>
+    <span>Game video <b id="tgame"></b></span><span>· clip second <b id="tclip"></b></span><span>· on the rink <b id="onrink">–</b></span><span style="flex:1"></span>
+    <a href="#" id="keyshow" class="h">Keys…</a></div>
+  <div id="keys"></div>
+  <div id="tlwrap"><div id="tlspace"></div><canvas id="tl"></canvas></div>
+  <div id="tlbar"><span class="h">Overlay at the playhead:</span>
+    <button class="btn sm ghost" data-add="players">+ Players</button><button class="btn sm ghost" data-add="lines">+ Lines</button>
+    <button class="btn sm ghost" data-add="area">+ Area</button><button class="btn sm ghost" data-add="ball">+ Ball tail</button><button class="btn sm ghost" data-add="lower">+ Name / text</button>
+    <span style="flex:1"></span><span class="h">Zoom</span><button class="btn sm ghost" id="zout">−</button><button class="btn sm ghost" id="zin">+</button><button class="btn sm ghost" id="zfit">Fit the clip</button><button class="btn sm ghost" id="zall">Whole game</button></div>
+  <div id="selbox"></div>
+</div>
+<div id="side" class="panel">
+  <h2>Clips <span class="h" id="count" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+  <div id="list"></div>
+  <div class="row w" style="margin-top:6px"><button class="btn sm ghost" id="add">+ New at the playhead</button><button class="btn sm ghost" id="dup">Duplicate</button><button class="btn sm ghost" id="goals">+ Missing goals</button></div>
+  <p class="h">☑ = in the <b>highlight reel</b>. Every clip can also be exported on its own (<b>single clip</b>), in every format.</p>
+  <h2>This clip</h2>
+  <div id="box" class="box"></div>
+  <h2>Framing <span class="seg" id="fmts"></span></h2>
+  <div id="frbox" class="box"></div>
+  <h2>Tactics overlays</h2>
+  <div id="ovbox" class="box"></div>
+  <div id="outbox" class="box" style="margin-top:6px"></div>
+  <p class="h" id="foot" style="margin-top:14px"></p>
+</div></div>
+<div id="modal"><img id="mimg" alt=""><div class="row" style="flex:0"><span class="h" id="mtxt"></span><button class="btn sm" id="mclose">Close</button></div></div>
+<script>
+// ======================================================================== setup
+const Q = new URLSearchParams(location.search), GAME = Q.get("game"), LOW = Q.get("low") === "1";
+const $ = id => document.getElementById(id), tl = $("tl"), wrap = $("tlwrap"), ov = $("ov"), pv = document.createElement("canvas");
+let D = null, C = [], cur = 0, fmt = Q.get("fmt") || "16:9", dirty = false, pps = 4, drag = null, pending = null, sel = null, lastT = 0;
+let TR = null, trSeq = 0, trTimer = null, play = null, shape = null, prevSize = null;
+const LBL = 128, RULER = 24, FR = 0.04;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const hms = (s, dec = 1) => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + x.toFixed(dec).padStart(dec ? 3 + dec : 2, "0"); };
+function parseT(t) { t = String(t).trim().replace(",", "."); if (!t) return NaN; const p = t.split(":").map(Number); if (p.some(isNaN)) return NaN; return p.reduce((a, x) => a * 60 + x, 0); }
+const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+const post = (u, b) => fetch("/api/tool/" + u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game: GAME, ...b }) }).then(r => r.json());
+function msg(t, err) { $("msg").textContent = t; $("msg").className = err ? "err" : ""; }
+function touch(track = true) { dirty = true; msg("not saved yet"); if (track) { if (clip() && fr().mode === "keys") TR = null; loadTrack(); } }
+const clip = () => C[cur];
+const DUR = () => D?.video?.duration || 3600;
+const FPS = () => D?.video?.fps || 25;
+const SIZE = () => D.formats[fmt], ASP = () => SIZE()[0] / SIZE()[1];
+const KEYS = [["Space", "play / pause"], ["← →", "1 s (⇧ 0.2 s)"], [", .", "one frame"], ["I / O", "clip start / end"], ["1 / 2", "replay from / to"], ["0", "no replay"],
+  ["S", "slow motion: start / end here"], ["F", "freeze frame here"], ["K", "keyframe here"], ["X", "delete the keyframe here"], ["P", "keyframe, size of the previous"], ["R", "suggest keyframes"],
+  ["[ ]", "previous / next keyframe"], ["↑ ↓", "previous / next clip"], ["Del", "delete what is selected"], ["Esc", "cancel"]];
+$("keys").innerHTML = KEYS.map(([k, a]) => `<div><kbd>${k}</kbd>${a}</div>`).join("");
+$("keyshow").onclick = e => { e.preventDefault(); const k = $("keys"); k.style.display = k.style.display === "block" ? "none" : "block"; layout(); draw(); };
+
+// ======================================================================== the clip model
+const goalOf = c => { const g = D.goals.find(x => x.t >= c.start - 0.01 && x.t <= c.end + 0.5); return g ? g.i : null; };
+function what(c, i) { const g = D.goals[goalOf(c) ?? -1]; return c.name || (g ? `goal ${g.i + 1} · ${g.score}${g.team === "own" ? (g.scorer ? " #" + g.scorer : "") : " them"}` : `clip ${i + 1}`); }
+function newClip(a, b) { return { start: r2(a), end: r2(b), lang: "none", reel: true, replay: null, slow: [], freeze: [], overlays: [], framing: {} }; }
+function fr(c = clip(), f = fmt) { c.framing = c.framing || {}; return c.framing[f] = c.framing[f] || { mode: "auto" }; }
+function camId(c = clip(), f = fmt) { return (c.framing?.[f] || {}).camera || "main"; }
+function keys(c = clip(), f = fmt) { const F = fr(c, f); F.keys = F.keys || {}; return F.keys[camId(c, f)] = F.keys[camId(c, f)] || []; }
+function nKeys(c, f) { const F = c.framing?.[f]; return F?.keys?.[F.camera || "main"]?.length || 0; }
+function framed(c, f) { const F = c.framing?.[f]; return F && ((F.mode === "keys" && nKeys(c, f)) || (f === "16:9" && F.mode === "rink")); }
+function outLen(c, rep = true) { let n = 0, t = c.start; const fz = (c.freeze || []).reduce((s, z) => s + z[1], 0);
+  for (const [a, b, v] of c.slow || []) n += (Math.min(b, c.end) - Math.max(a, c.start)) * (1 / v - 1);
+  return (c.end - c.start) + n + fz + (rep && c.replay ? (c.replay.b - c.replay.a) / (c.replay.speed || 0.5) : 0); }
+function shiftClip(c, d) {           // the whole clip moved: everything that belongs to it moves along
+  c.start = r2(c.start + d); c.end = r2(c.end + d);
+  if (c.replay) { c.replay.a = r2(c.replay.a + d); c.replay.b = r2(c.replay.b + d); }
+  for (const s of c.slow || []) { s[0] = r2(s[0] + d); s[1] = r2(s[1] + d); }
+  for (const z of c.freeze || []) z[0] = r2(z[0] + d);
+  for (const o of c.overlays || []) { o.from = r2(o.from + d); o.to = r2(o.to + d); }
+  for (const F of Object.values(c.framing || {})) for (const ks of Object.values(F.keys || {})) for (const k of ks) k.t = r3(k.t + d);
+}
+
+// ======================================================================== media: game video, low copy, extra camera, YouTube
+// every source gives game-video seconds; framing works on all but YouTube
+const M = { kind: null, el: null, lowOff: 0, P: null, cut: null };
+function camInfo(id) { return D.cams.find(c => c.id === id) || D.cams[0]; }
+function CAM() { return camInfo(camId()); }
+function piece(t) { const c = CAM(); return (c.pieces || []).find(p => p.a == null || (t >= p.a && t < p.b)) || (c.pieces || [])[0]; }
+function T() {
+  if (!M.el) return lastT;
+  if (M.kind === "yt") { const g = M.cut.toGame(M.el.currentTime); if (g != null) lastT = g; return lastT; }
+  if (M.kind === "cam") return M.P ? M.P.a + M.el.currentTime * (M.P.scale || 1) : lastT;
+  if (M.el.readyState < 1) return lastT;
+  if (M.kind === "low") return M.el.currentTime + M.lowOff;
+  return M.el.currentTime || 0;
+}
+function seek(t) {
+  t = Math.max(0, Math.min(DUR(), t)); lastT = t;
+  if (!M.el) { draw(); return; }
+  if (M.kind === "yt") { let v = M.cut.toVideo(t); if (v == null) { lastT = M.cut.snap(t); v = M.cut.toVideo(lastT) ?? 0; } M.el.currentTime = v; }
+  else if (M.kind === "cam") { if (M.P) M.el.currentTime = Math.max(0, Math.min((M.P.b - M.P.a) / (M.P.scale || 1) - 0.05, (t - M.P.a) / (M.P.scale || 1))); }
+  else if (M.kind === "low") M.el.currentTime = Math.max(0, t - M.lowOff);
+  else M.el.currentTime = t;
+  draw();
+}
+function gapNote(t, keep) { const g = $("gap"); if (!t) { g.style.display = "none"; return; } g.textContent = t; g.style.display = "flex"; if (!keep) setTimeout(() => { if (g.textContent === t) g.style.display = "none"; }, 2600); }
+function stageAspect(w, h) { $("stage").style.aspectRatio = `${w}/${h}`; }
+let lowStrip = null, srcGen = 0;
+async function setSource() {
+  // which picture this clip and format is framed on: the main camera (game video / low copy) or an extra camera
+  const want = camId() !== "main" && !LOW ? "cam" : LOW ? (D.low.copy ? "low" : "yt") : (D.video.media ? "video" : null);
+  const t = T();
+  if (want === M.kind && want !== "cam") return;
+  const gen = ++srcGen;     // 0.5.6: a pending extra-camera picture of an earlier source stops
+  pauseAll(); gapNote("");
+  for (const id of ["vid", "camv", "still", "ythost"]) $(id).style.display = "none";
+  if (lowStrip) lowStrip.style.display = "none";
+  ov.style.display = "";
+  M.kind = want;
+  if (want === "video") { M.el = $("vid"); M.el.style.display = ""; const c = camInfo("main"); stageAspect(c.vw || 16, c.vh || 9); if (!M.el.src) M.el.src = `/api/media?game=${encodeURIComponent(GAME)}&key=${D.video.media}`; }
+  else if (want === "cam") {
+    const c = CAM(), x = clip(); M.el = $("camv"); M.el.style.display = ""; stageAspect(c.vw || 16, c.vh || 9);
+    const a = Math.max(0, x.start - 3), b = Math.min(DUR(), x.end + 3);
+    if (!(M.P && M.P.cam === c.id && M.P.a <= x.start && M.P.b >= x.end)) {
+      M.P = null; M.el.removeAttribute("src"); gapNote(`Making the picture of ${c.name} for this clip …`, true);
+      const waitFor = async () => { const r = await post("clip_preview", { camera: c.id, a, b }); if (gen !== srcGen) return; if (r.error) { gapNote(r.error, true); return; }
+        if (!r.ready) { setTimeout(waitFor, 1500); return; } if (camId() !== c.id || M.kind !== "cam") return;
+        M.P = { cam: c.id, a: r.a, b: r.b, scale: (piece(r.a) || {}).scale || 1 }; M.el.src = `/api/media?game=${encodeURIComponent(GAME)}&key=clip_previews&name=${encodeURIComponent(r.name)}`;
+        M.el.addEventListener("loadeddata", () => { if (gen !== srcGen) return; gapNote(""); seek(Math.max(M.P.a, Math.min(M.P.b, t))); }, { once: true }); };
+      waitFor();
+    } else seek(t);
+    return;
+  }
+  else if (want === "low") {
+    const L = D.low.copy, c = camInfo("main"); stageAspect(L.video[0], L.video[1]);
+    M.lowOff = L.test ? L.test[0] : 0;
+    if (!lowStrip) { lowStrip = document.createElement("video"); lowStrip.className = "strip"; lowStrip.muted = true; lowStrip.playsInline = true; lowStrip.preload = "auto"; $("stage").insertBefore(lowStrip, ov);
+      const [x, y, w, h] = L.rect; Object.assign(lowStrip.style, { inset: "auto", position: "absolute", left: x / L.video[0] * 100 + "%", top: y / L.video[1] * 100 + "%", width: w / L.video[0] * 100 + "%", height: h / L.video[1] * 100 + "%" }); }
+    M.el = lowStrip; lowStrip.style.display = ""; $("still").style.display = "";
+    lowReady();      // the page works meanwhile; the picture comes when the still / play copy is ready
+  }
+  else if (want === "yt") {
+    ov.style.display = "none"; noOverlay(); const Y = D.low.youtube;
+    if (Y.why) { gapNote("Low data mode needs " + Y.why + ", or the game's low copy (Prepare video › Low copy, on a computer with the videos).", true); M.el = null; return; }
+    M.cut = new Cut(Y.segments); $("ythost").style.display = ""; stageAspect(16, 9);
+    if (!M.yt) { M.yt = new YTVideo($("ythost")); M.yt.addEventListener("error", e => msg("YouTube: " + (e.message || "the video can't be played here (code " + e.code + ")"), true)); await M.yt.load(Y.youtube); }
+    M.el = M.yt;
+  }
+  else { M.el = null; gapNote("The game video is not on this computer: open the clips in the low data mode (Low data mode).", true); }
+  if (M.el && M.kind !== "yt") { M.el.playbackRate = 1; lastT = t; if (M.el.readyState >= 1) seek(t); else M.el.addEventListener("loadedmetadata", () => seek(lastT), { once: true }); }
+}
+const AV1 = (() => { const v = document.createElement("video"); return ["probably", "maybe"].includes(v.canPlayType('video/mp4; codecs="av01.0.08M.08"')); })();
+async function lowReady() {
+  // the low copy plays here: the AV1 strip itself where the browser can, else the HEVC copy the Studio makes once
+  let L = D.low.copy;
+  const need = AV1 ? L.still_ready : L.ready;
+  if (!need) {
+    if (!L.making) { const r = await post("lowcopy", { still_only: AV1 }); if (r.error) { gapNote(r.error, true); return; } }
+    gapNote(AV1 ? "Preparing the low copy's still …" : "Preparing the low copy for playing on this computer (once, a few minutes) …", true);
+    await new Promise(res => { const poll = async () => { const d = await (await fetch(`/api/tool/lowcopy?game=${encodeURIComponent(GAME)}`)).json(); L = d.copy;
+      if (L.error) { gapNote("The low copy can't be played: " + L.error, true); return; } if (AV1 ? L.still_ready : L.ready) res(); else setTimeout(poll, 2500); }; poll(); });
+    D.low.copy = L; gapNote("");
+  }
+  $("still").src = `/api/media?game=${encodeURIComponent(GAME)}&key=lowcopy_still_jpg`;
+  lowStrip.src = `/api/media?game=${encodeURIComponent(GAME)}&key=${AV1 ? "lowcopy" : "lowcopy_play"}`;
+  lowStrip.addEventListener("loadedmetadata", () => seek(lastT), { once: true });
+}
+// YouTube's rules: nothing drawn over the embedded player, so its notes go below it
+function noOverlay() { for (const id of ["tags", "gap"]) { const el = document.getElementById(id); document.getElementById("stagewrap").after(el);
+  el.style.cssText += ";position:static;inset:auto;background:none;text-shadow:none;font-size:13px;font-weight:600;color:var(--goal);padding:0;justify-content:flex-start;min-height:0"; } }
+function pauseAll() { for (const v of [$("vid"), $("camv"), lowStrip, M.yt]) if (v && !v.paused) v.pause(); play = null; if (M.el) M.el.playbackRate = 1; }
+
+// ======================================================================== camera model (as the render): view pixel <-> ray, pan / tilt / fov of a camera of the format's shape
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], nrm = a => Math.sqrt(dot(a, a)),
+  lin = (a, s, b, t) => [a[0] * s + b[0] * t, a[1] * s + b[1] * t, a[2] * s + b[2] * t],
+  cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function G() { return (piece(T()) || {}).info; }
+function dist(th, D_) { const t2 = th * th; return th * (1 + t2 * (D_[0] + t2 * (D_[1] + t2 * (D_[2] + t2 * D_[3])))); }
+function pxToRay(u, v) { const c = G(), K = c.K, x = (u - K[0][2]) / K[0][0], y = (v - K[1][2]) / K[1][1]; if (c.kind === "rect") return [x, y, 1];
+  const rd = Math.hypot(x, y); if (rd < 1e-9) return [0, 0, 1]; let th = Math.min(rd, 1.4);
+  for (let i = 0; i < 30; i++) { const t2 = th * th, D_ = c.D, df = 1 + t2 * (3 * D_[0] + t2 * (5 * D_[1] + t2 * (7 * D_[2] + t2 * 9 * D_[3]))); th -= (dist(th, D_) - rd) / df; }
+  const s = Math.tan(Math.min(th, 1.55)) / rd; return [x * s, y * s, 1]; }
+function rayToPx(r) { const c = G(), K = c.K; if (c.kind === "rect") { const z = Math.max(r[2], 1e-3); return [K[0][0] * r[0] / z + K[0][2], K[1][1] * r[1] / z + K[1][2]]; }
+  const rho = Math.hypot(r[0], r[1]), s = rho < 1e-9 ? 0 : dist(Math.atan2(rho, r[2]), c.D) / rho; return [K[0][0] * s * r[0] + K[0][2], K[1][1] * s * r[1] + K[1][2]]; }
+function rot(pan, tilt) { const [x0, d0, z0] = G().frame, h = lin(z0, Math.cos(pan), x0, Math.sin(pan)), f = lin(h, Math.cos(tilt), d0, Math.sin(tilt)),
+  r = lin(x0, Math.cos(pan), z0, -Math.sin(pan)); return [r, cross(f, r), f]; }
+function rectToCam(R) { const c = CAM(), u = R.cx * c.vw, v = R.cy * c.vh, hh = R.h * c.vh, cr = pxToRay(u, v), t = pxToRay(u, v - hh / 2), b = pxToRay(u, v + hh / 2);
+  const [x0, d0, z0] = G().frame, a_ = dot(cr, x0), b_ = dot(cr, d0), c_ = dot(cr, z0);
+  const a = Math.acos(Math.max(-1, Math.min(1, dot(t, b) / nrm(t) / nrm(b))));
+  return { pan: Math.atan2(a_, c_), tilt: Math.atan2(b_, Math.hypot(a_, c_)), fov: 2 * Math.atan(Math.tan(a / 2) * ASP()) }; }
+function camToRect(cm) { const c = CAM(), [r, d, f] = rot(cm.pan, cm.tilt), tv = Math.tan(cm.fov / 2) / ASP(), ce = rayToPx(f), t = rayToPx(lin(f, 1, d, -tv)), b = rayToPx(lin(f, 1, d, tv));
+  return { cx: ce[0] / c.vw, cy: ce[1] / c.vh, h: Math.hypot(b[0] - t[0], b[1] - t[1]) / c.vh }; }
+function outline(cm) { const [r, d, f] = rot(cm.pan, cm.tilt), th = Math.tan(cm.fov / 2), tv = th / ASP(), N = 12, P = [];
+  const at = (x, y) => rayToPx(lin(lin(f, 1, r, x * th), 1, d, y * tv));
+  for (let i = 0; i < N; i++) P.push(at(-1 + 2 * i / N, -1)); for (let i = 0; i < N; i++) P.push(at(1, -1 + 2 * i / N));
+  for (let i = 0; i < N; i++) P.push(at(1 - 2 * i / N, 1)); for (let i = 0; i < N; i++) P.push(at(-1, 1 - 2 * i / N)); return P; }
+function pchip(xs, ys, x) { const n = xs.length; if (n === 1 || x <= xs[0]) return ys[0]; if (x >= xs[n - 1]) return ys[n - 1];
+  const h = [], d = []; for (let i = 0; i < n - 1; i++) { h.push(xs[i + 1] - xs[i] || 1e-6); d.push((ys[i + 1] - ys[i]) / h[i]); }
+  const m = new Array(n); m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) { if (d[i - 1] * d[i] <= 0) m[i] = 0; else { const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]; m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]); } }
+  let k = 0; while (x > xs[k + 1]) k++; const t = (x - xs[k]) / h[k], t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * ys[k] + (t3 - 2 * t2 + t) * h[k] * m[k] + (-2 * t3 + 3 * t2) * ys[k + 1] + (t3 - t2) * h[k] * m[k + 1]; }
+function pchipRect(t) { const K = keys(); if (!K.length) return { cx: .5, cy: .55, h: .45 };
+  const xs = K.map(k => k.t); return { cx: pchip(xs, K.map(k => k.cx), t), cy: pchip(xs, K.map(k => k.cy), t), h: Math.exp(pchip(xs, K.map(k => Math.log(k.h)), t)) }; }
+function trackAt(t) { const i = (t - TR.t0) / TR.dt, j = Math.max(0, Math.min(TR.pan.length - 2, Math.floor(i))), w = Math.max(0, Math.min(1, i - j)),
+  L = a => a[j] * (1 - w) + a[j + 1] * w; return { pan: L(TR.pan), tilt: L(TR.tilt), fov: Math.exp(L(TR.lfov)) }; }
+const canFrame = () => M.kind && M.kind !== "yt" && G() && fr().mode !== "rink";
+function camAt(t) { if (drag?.cur) return rectToCam(drag.cur); if (TR && TR.fmt === fmt && TR.id === clip().id + camId() && TR.pan) return trackAt(t); return rectToCam(pchipRect(t)); }
+function keyAt(t) { return keys().findIndex(k => Math.abs(k.t - t) < FR / 2 + 1e-3); }
+function rectAt(t) { const i = keyAt(t); if (i >= 0) return { ...keys()[i] }; return camToRect(camAt(t)); }
+function toKeys() { const F = fr(); if (F.mode !== "keys") { F.mode = "keys"; frBox(); msg("framing: keyframes (not saved yet)"); } }
+function setKey(r) { if (!canFrame()) return; toKeys(); const t = r3(T()), K = keys(), i = keyAt(t), k = { t, cx: r3(r.cx), cy: r3(r.cy), h: r3(r.h) };
+  if (i >= 0) K[i] = k; else { K.push(k); K.sort((a, b) => a.t - b.t); } touch(); frBox(); }
+function delKey() { const K = keys(), i = keyAt(r3(T())); if (i >= 0) { K.splice(i, 1); touch(); frBox(); } }
+function sizePrev() { const t = r3(T()), p = keys().filter(q => q.t < t - FR / 2).pop(); if (!p) { msg("no keyframe before this moment", true); return; } const r = rectAt(t); r.h = p.h; setKey(r); }
+async function suggest() {
+  if (!canFrame()) return; const K = keys(); if (K.length && !confirm(`Replace the ${K.length} keyframes of this clip (${fmt}) with suggestions?`)) return;
+  msg("suggesting keyframes (automatic camera, close on the play) …"); const c = clip(), f = fmt, cm = camId();
+  const r = await post("clip_suggest", { clip: c, fmt: f, camera: cm === "main" ? null : cm }); if (r.error) { msg(r.error, true); return; }
+  const F = fr(c, f); F.mode = "keys"; F.keys = F.keys || {}; F.keys[cm] = r.keys; touch(); frBox(); msg(`${r.keys.length} keyframes suggested (not saved yet)`);
+}
+function loadTrack() { clearTimeout(trTimer); trTimer = setTimeout(async () => { const c = clip(); if (!c || M.kind === "yt" || !M.kind) return; const q = ++trSeq, f = fmt, id = c.id + camId();
+  if (fr().mode === "rink") { TR = null; draw(); return; }
+  if (fr().mode === "auto") $("tags").dataset.wait = "1";
+  const r = await post("clip_track", { clip: c, fmt: f }); delete $("tags").dataset.wait;
+  if (q !== trSeq || r.error || r.rink) { if (r.error) msg(r.error, true); return; } r.lfov = r.fov.map(Math.log); r.fmt = f; r.id = id; TR = r; draw(); }, fr().mode === "keys" ? 40 : 350); }
+
+// ======================================================================== drawing the stage: the format's frame on the camera's picture
+function draw() {
+  if (!D || !clip()) return;
+  const st = $("stage"), W = st.clientWidth, H = st.clientHeight, dpr = devicePixelRatio || 1;
+  ov.width = Math.round(W * dpr); ov.height = Math.round(H * dpr);
+  const x = ov.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H); shape = null;
+  const t = T(), c = clip(), F = fr();
+  if (canFrame() && !(t < c.start - 2.05 || t > c.end + 2.05)) {
+    const cm = CAM(), S = p => [p[0] / cm.vw * W, p[1] / cm.vh * H], cam = camAt(t), P = outline(cam).map(S), ki = F.mode === "keys" ? keyAt(t) : -1;
+    x.beginPath(); x.rect(0, 0, W, H); x.moveTo(...P[0]); for (const p of P) x.lineTo(...p); x.closePath(); x.fillStyle = "rgba(0,0,0,.5)"; x.fill("evenodd");
+    x.beginPath(); x.moveTo(...P[0]); for (const p of P) x.lineTo(...p); x.closePath(); x.strokeStyle = "#eeebde"; x.lineWidth = 1.5; x.setLineDash([6, 4]); x.stroke(); x.setLineDash([]);
+    let Qp = P, kc = cam;
+    if (ki >= 0 && !drag?.cur) { kc = rectToCam(keys()[ki]); Qp = outline(kc).map(S); x.beginPath(); x.moveTo(...Qp[0]); for (const p of Qp) x.lineTo(...p); x.closePath(); x.strokeStyle = "#ffd400"; x.lineWidth = 3; x.stroke(); }
+    const n = Qp.length / 4, cs = [Qp[0], Qp[n], Qp[2 * n], Qp[3 * n]]; x.fillStyle = ki >= 0 ? "#ffd400" : "#eeebde"; for (const [a, b] of cs) x.fillRect(a - 5, b - 5, 10, 10);
+    shape = { P: Qp, corners: cs, c: S(rayToPx(rot(kc.pan, kc.tilt)[2])) };
+    x.font = "600 13px 'League Spartan'"; x.fillStyle = "#eeebde";
+    const note = F.mode === "auto" ? ($("tags").dataset.wait ? "automatic camera: working it out …" : "automatic camera (drag the frame or K: keyframes)") : !keys().length ? "no keyframes yet: drag / resize the frame, K, or R (suggest)" : "";
+    if (note) x.fillText(note, Math.max(6, cs[0][0]), Math.max(46, cs[0][1] - 9));
+    preview(cam);
+  } else preview(null);
+  drawTl(); tags();
+}
+// live preview of the format: the camera de-warped from the picture (WebGL), like the render
+const gl = pv.getContext("webgl", { preserveDrawingBuffer: false }); let prog = null, tex = null, comp = null;
+function glInit() { const vs = `attribute vec2 p;varying vec2 q;void main(){q=p;gl_Position=vec4(p,0.,1.);}`;
+  const fs = `precision highp float;varying vec2 q;uniform sampler2D tex;uniform vec3 R0,R1,R2;uniform vec2 T,S;uniform vec4 K,D;uniform float fish;
+  void main(){vec3 r=R2+q.x*T.x*R0-q.y*T.y*R1;vec2 px;
+   if(fish<.5){if(r.z<=0.){gl_FragColor=vec4(0.,0.,0.,1.);return;}px=vec2(K.x*r.x/r.z+K.z,K.y*r.y/r.z+K.w);}
+   else{float rho=length(r.xy);float th=atan(rho,r.z);float t2=th*th;float td=th*(1.+t2*(D.x+t2*(D.y+t2*(D.z+t2*D.w))));
+    float s=rho<1e-9?0.:td/rho;px=vec2(K.x*s*r.x+K.z,K.y*s*r.y+K.w);}
+   vec2 uv=px/S;if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+   gl_FragColor=texture2D(tex,uv);}`;
+  const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog); gl.useProgram(prog);
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const l = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+  tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  for (const [k, v_] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v_); }
+function texSource() {
+  if (M.kind === "low") {          // the still and the strip together, as one picture of the game video
+    const L = D.low.copy, s = $("still"); if (!s.complete || !s.naturalWidth || !lowStrip.videoWidth) return null;
+    if (!comp) { comp = document.createElement("canvas"); comp.width = L.video[0] / 2; comp.height = L.video[1] / 2; }
+    const x = comp.getContext("2d"), k = comp.width / L.video[0], [a, b, w, h] = L.rect;
+    x.drawImage(s, 0, 0, comp.width, comp.height); x.drawImage(lowStrip, a * k, b * k, w * k, h * k); return comp;
+  }
+  return M.el && M.el.videoWidth ? M.el : null;
+}
+function preview(cam) {
+  const box = $("pvwrap"); if (!box) return;
+  const S = SIZE(), w = Math.min(380, Math.round(230 * Math.sqrt(S[0] / S[1]))), hh = Math.round(w * S[1] / S[0]);
+  if (pv.width !== w || pv.height !== hh) { pv.width = w; pv.height = hh; pv.style.width = w + "px"; pv.style.height = hh + "px"; }
+  if (!gl) return;
+  if (!cam) { gl.viewport(0, 0, w, hh); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; }
+  const src = texSource(); if (!src) return; if (!prog) glInit();
+  const g = G(), c = CAM(), [r, d, f] = rot(cam.pan, cam.tilt), th = Math.tan(cam.fov / 2);
+  gl.viewport(0, 0, w, hh); gl.bindTexture(gl.TEXTURE_2D, tex);
+  try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src); } catch (e) { return; }
+  const U = (n, ...a) => gl[`uniform${a.length}f`](gl.getUniformLocation(prog, n), ...a);
+  U("R0", ...r); U("R1", ...d); U("R2", ...f); U("T", th, th / ASP()); U("S", c.vw, c.vh); U("K", g.K[0][0], g.K[1][1], g.K[0][2], g.K[1][2]); U("D", ...g.D); U("fish", g.kind === "fish" ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+function tags() {
+  const c = clip(), t = T(); if (!c) return;
+  const sl = (c.slow || []).find(s => t >= s[0] && t < s[1]), fz = (c.freeze || []).find(z => Math.abs(t - z[0]) < 0.06), rp = c.replay && t >= c.replay.a && t <= c.replay.b;
+  const ovs = (c.overlays || []).filter(o => t >= o.from && t <= o.to).map(ovLabel);
+  const lang = c.lang || "none", none = lang === "none", bits = [`Clip ${cur + 1}`, t < c.start || t > c.end ? "outside the clip" : "", fz ? (none ? "freeze (no label)" : lang === "en" ? "FREEZE" : "STANDBILD") + ` ${fz[1]} s` : sl ? (none ? "slow motion (no label)" : lang === "en" ? "SLOW MOTION" : "ZEITLUPE") + ` ${Math.round(sl[2] * 100)} %` : "", rp ? "replay part" : "", ...ovs];
+  $("tags").innerHTML = bits.filter(Boolean).map(esc).join(" · ");
+  $("tgame").textContent = hms(t); $("tclip").textContent = (t - c.start).toFixed(1); onRink(t);
+}
+function onRink(t) {
+  if (!D?.onrink?.length) { $("onrink").textContent = "–"; return; }
+  const f = t * FPS(), num = x => parseInt(x) || 999;
+  const on = [...new Set(D.onrink.filter(r => r[1] <= f && f <= r[2]).map(r => String(r[0])))].sort((a, b) => num(a) - num(b));
+  const gk = on.filter(n => (D.goalies || []).includes(n)), sk = on.filter(n => !gk.includes(n));
+  $("onrink").textContent = on.length ? sk.join(" ") + (gk.length ? " · goalie " + gk.join(" ") : " · no goalie") : "nobody (break or bench)";
+}
+
+// ======================================================================== stage mouse: move / resize the frame (sets a keyframe)
+function inPoly(x, y, P) { let o = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j];
+  if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) o = !o; } return o; }
+function shit(x, y) { if (!shape) return null; for (const [cx, cy] of shape.corners) if (Math.abs(x - cx) < 12 && Math.abs(y - cy) < 12) return "corner"; return inPoly(x, y, shape.P) ? "move" : null; }
+ov.addEventListener("mousedown", e => { if (!canFrame()) return; const k = shit(e.offsetX, e.offsetY); if (!k) return; pauseAll();
+  drag = { stage: k, x: e.offsetX, y: e.offsetY, r: rectAt(T()), c: shape.c, d0: Math.hypot(e.offsetX - shape.c[0], e.offsetY - shape.c[1]) }; });
+ov.addEventListener("mousemove", e => { if (drag?.stage) return; const k = shit(e.offsetX, e.offsetY); ov.style.cursor = k === "corner" ? "nwse-resize" : k === "move" ? "move" : "default"; });
+ov.addEventListener("wheel", e => { if (!canFrame() || !shape) return; e.preventDefault(); pauseAll(); const r = rectAt(T()); r.h = Math.max(.04, Math.min(1.2, r.h * Math.exp(e.deltaY * 0.002))); setKey(r); draw(); }, { passive: false });
+
+// ======================================================================== side panel: list, this clip, framing, overlays
+function list() {
+  const inR = C.filter(c => c.reel !== false), sec = inR.reduce((s, c) => s + outLen(c), 0);
+  $("count").textContent = `· ${C.length} · ${inR.length} in the reel (${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")} min)`;
+  $("list").innerHTML = C.map((c, i) => `<div class="cl ${i === cur ? "sel" : ""} ${c.reel === false ? "out" : ""}" data-i="${i}">
+    <input type="checkbox" data-reel="${i}" ${c.reel !== false ? "checked" : ""} title="in the highlight reel"><span class="n">${i + 1}</span>
+    <span class="t">${esc(what(c, i))}${(c.overlays || []).some(o => o.type !== "lower") || c.board ? '<span class="badge">tactics</span>' : ""}${Object.keys(D.formats).filter(f => framed(c, f)).map(f => `<span class="badge">${f}</span>`).join("")}</span>
+    <span class="m">${hms(c.start, 0)} · ${outLen(c).toFixed(0)} s</span></div>`).join("") || `<div class="cl"><span></span><span></span><span class="h">No clips: + New at the playhead</span><span></span></div>`;
+  // 0.5.6: scroll only the list box to the chosen clip (scrollIntoView also scrolled the side pane to the top)
+  const L = $("list"), r = L.querySelector(".sel");
+  if (r) { if (r.offsetTop < L.scrollTop) L.scrollTop = r.offsetTop; else if (r.offsetTop + r.offsetHeight > L.scrollTop + L.clientHeight) L.scrollTop = r.offsetTop + r.offsetHeight - L.clientHeight; }
+}
+function camOpts(sel_, a, b, extra) {
+  const ok = D.cams.filter(c => !c.error && (c.id === "main" || !c.cover || c.cover.some(([x, y]) => x <= a && b <= y)));
+  return extra + ok.map(c => `<option value="${c.id}" ${sel_ === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+}
+function box() {
+  const c = clip(), b = $("box"); if (!c) { b.innerHTML = `<span class="h">No clip chosen</span>`; return; }
+  const sp = [[0.25, "1/4"], [0.33, "1/3"], [0.5, "1/2"], [0.75, "3/4"]];
+  b.innerHTML = `<label>Name <span class="h">(shown in the export lists)</span></label><input type="text" data-f="name" value="${esc(c.name || "")}" placeholder="${esc(what({ ...c, name: "" }, cur))}">
+    <label class="ck"><input type="checkbox" data-f="reel" ${c.reel !== false ? "checked" : ""}> In the highlight reel</label>
+    <div class="row"><div><label>Start (game video)</label><input type="text" data-f="start" value="${hms(c.start, 2)}"></div><div><label>End</label><input type="text" data-f="end" value="${hms(c.end, 2)}"></div></div>
+    <div class="row" style="margin-top:6px"><button class="btn sm ghost" data-a="start">Start here (I)</button><button class="btn sm ghost" data-a="end">End here (O)</button></div>
+    <label>Replay after the clip</label>
+    ${c.replay ? `<div class="row"><input type="text" data-f="r0" value="${hms(c.replay.a, 2)}"><input type="text" data-f="r1" value="${hms(c.replay.b, 2)}">
+      <select data-f="rspeed">${sp.map(([v, l]) => `<option value="${v}" ${Math.abs((c.replay.speed || .5) - v) < 0.01 ? "selected" : ""}>${l} speed</option>`).join("")}</select></div>
+      <div class="row" style="margin-top:6px"><span class="h" style="flex:0 0 auto">Sound</span>${soundSel("rsound", c.replay.sound || "continue")}</div>` : `<p class="h" style="margin:2px 0">No replay.</p>`}
+    <div class="row w" style="margin-top:6px"><button class="btn sm ghost" data-a="r0">From here (1)</button><button class="btn sm ghost" data-a="r1">To here (2)</button><button class="btn sm ghost" data-a="norep" ${c.replay ? "" : "disabled"}>No replay (0)</button></div>
+    <label>In the clip itself</label>
+    <p class="h" style="margin:2px 0">${(c.slow || []).length} slow-motion stretch${(c.slow || []).length === 1 ? "" : "es"} · ${(c.freeze || []).length} freeze frame${(c.freeze || []).length === 1 ? "" : "s"}: set on the timeline (S, F)</p>
+    ${D.cams.filter(x => !x.error).length > 1 && c.replay ? `<label>Camera of the replay</label><select data-f="replay_camera">${camOpts(c.replay_camera || "", c.replay.a, c.replay.b, `<option value="">Same as the clip</option>`)}</select>` : ""}
+    <div class="row" style="margin-top:8px"><div><label class="ck"><input type="checkbox" data-f="scoreboard" ${c.scoreboard !== false ? "checked" : ""}> Scoreboard</label>
+      <label class="ck" style="margin-left:22px;${c.scoreboard === false || !c.replay ? "opacity:.45" : ""}"><input type="checkbox" data-f="replay_scoreboard" ${c.replay_scoreboard !== false ? "checked" : ""} ${c.scoreboard === false || !c.replay ? "disabled" : ""}> Also during the replay</label>
+      ${["scoreboard_in", "scoreboard_out"].map((k, i) => `<label class="ck" style="margin-left:22px;${c.scoreboard === false ? "opacity:.45" : ""}"><input type="checkbox" data-f="${k}" ${c[k] !== false ? "checked" : ""} ${c.scoreboard === false ? "disabled" : ""}> ${i ? "Slides out at the end" : "Slides in at the start"}</label>`).join("")}</div>
+      <div><label style="margin-top:0">Labels <span class="h">(REPLAY, slow motion, freeze)</span></label><select data-f="lang"><option value="none" ${(c.lang || "none") === "none" ? "selected" : ""}>None</option><option value="de" ${c.lang === "de" ? "selected" : ""}>German (ZEITLUPE)</option><option value="en" ${c.lang === "en" ? "selected" : ""}>English (SLOW MOTION)</option></select></div></div>
+    <p class="h">Name + number or a text: <b>+ Name / text</b> below the timeline.</p>
+    <div class="row w" style="margin-top:10px"><button class="btn sm ghost" data-a="up" ${cur ? "" : "disabled"}>↑ Earlier</button><button class="btn sm ghost" data-a="down" ${cur < C.length - 1 ? "" : "disabled"}>↓ Later</button><button class="btn sm danger" data-a="del">Remove</button></div>`;
+}
+function fmts() {
+  $("fmts").innerHTML = Object.keys(D.formats).map(f => `<button data-fmt="${f}" class="${f === fmt ? "on" : ""}">${f}${clip() && framed(clip(), f) ? '<span class="dot"></span>' : ""}</button>`).join("");
+}
+function frBox() {
+  fmts(); const c = clip(), b = $("frbox"); if (!c) { b.innerHTML = ""; return; }
+  const F = fr(), K = keys(), modes = D.modes[fmt], ML = { auto: "Automatic camera", rink: "Whole rink", keys: "Keyframes" };
+  const cams = D.cams.filter(x => !x.error);
+  const canSt = !LOW && D.video.media;
+  b.innerHTML = `<div class="row"><div><label>${fmt} picture</label><select data-g="mode">${modes.map(m => `<option value="${m}" ${F.mode === m ? "selected" : ""}>${ML[m]}</option>`).join("")}</select></div>
+      ${cams.length > 1 ? `<div><label>Camera</label><select data-g="camera">${camOpts(camId(), c.start, c.end, "")}</select></div>` : ""}</div>
+    ${camId() !== "main" ? `<p class="h" style="margin:4px 0 0">${esc(fmt)} is framed on <b>${esc(CAM().name)}</b>${fmt === "9:16" ? " (taken over from your earlier vertical framing)" : ""}. Its picture is made once per clip (about 10 s). Camera › Main camera to frame on the game video.</p>` : ""}
+    <div id="pvwrap"></div>
+    <p class="h" style="margin:4px 0 0">${F.mode === "auto" ? "Follows the play." : F.mode === "keys" ? "Your camera: one keyframe = a fixed camera; between keyframes it moves smoothly." : ""}</p>
+    ${F.mode === "rink" ? `<p class="h">The whole rink in one picture (stereographic, as the tactics clips). Check it with <b>Check a frame</b>.</p>` :
+      `<div class="row w" style="margin-top:4px"><button class="btn sm" data-g="key">Keyframe (K)</button><button class="btn sm ghost" data-g="delkey" ${keyAt(T()) >= 0 ? "" : "disabled"}>Delete (X)</button><button class="btn sm ghost" data-g="prev">Size of previous (P)</button></div>
+      <div class="row w" style="margin-top:6px"><button class="btn sm ghost" data-g="suggest">Suggest (R)</button><button class="btn sm ghost" data-g="clear" ${K.length ? "" : "disabled"}>Clear</button>${copyFrom()}</div>
+      <p class="h">${F.mode === "keys" ? `${K.length} keyframe${K.length === 1 ? "" : "s"} on ${esc(CAM().name)}. Yellow: a keyframe; dashed: the camera the export uses. Drag the frame, its corners or scroll on it.` : "The automatic camera (dashed). Drag the frame or press K to set keyframes instead."}</p>`}
+    <div class="row" style="margin-top:6px"><span class="h">${M.kind === "yt" ? "Framing needs the game video or the low copy (not YouTube)." : M.kind === "low" ? "On the low copy: the strip moves, the rest is one still." : ""}</span>
+      <button class="btn sm ghost" data-g="still" style="flex:0 0 auto" ${canSt ? "" : "disabled title='needs the videos on this computer'"}>Check a frame</button></div>`;
+  $("pvwrap").appendChild(pv); draw();
+}
+function copyFrom() {    // keyframes set for another format with the same camera: a start for this one
+  const c = clip(), others = Object.keys(D.formats).filter(f => f !== fmt && nKeys(c, f) && camId(c, f) === camId());
+  return others.length ? `<select data-g="copy" style="flex:1 1 140px"><option value="">Start from …</option>${others.map(f => `<option value="${f}">${f} keyframes</option>`).join("")}</select>` : "";
+}
+$("fmts").addEventListener("click", e => { const b = e.target.closest("[data-fmt]"); if (!b) return; fmt = b.dataset.fmt; TR = null; setSource().then(() => { frBox(); loadTrack(); list(); }); history.replaceState(null, "", location.pathname + "?" + new URLSearchParams({ ...Object.fromEntries(Q), fmt })); });
+$("frbox").addEventListener("change", e => { const el = e.target, g = el.dataset.g, c = clip(), F = fr();
+  if (g === "mode") { F.mode = el.value; TR = null; touch(); setSource().then(frBox); }
+  if (g === "camera") { if (el.value === "main") delete F.camera; else F.camera = el.value; TR = null; touch(); setSource().then(frBox); }
+  if (g === "copy" && el.value) { const src = el.value, ks = (c.framing[src].keys || {})[camId(c, src)] || [];
+    if (keys().length && !confirm(`Replace the ${keys().length} ${fmt} keyframes with the ${src} ones (same moments and centers, the height kept)?`)) { frBox(); return; }
+    const A = D.formats[src][0] / D.formats[src][1], B = ASP();   // same picture height when the new shape fits, else the same width
+    F.mode = "keys"; F.keys = F.keys || {}; F.keys[camId()] = ks.map(k => ({ ...k, h: r3(B > A ? k.h * A / B : k.h) })); touch(); frBox(); }
+});
+$("frbox").addEventListener("click", async e => { const b = e.target.closest("[data-g]"); if (!b || b.tagName === "SELECT") return; const g = b.dataset.g;
+  if (g === "key") { setKey(rectAt(T())); draw(); }
+  if (g === "delkey") { delKey(); draw(); }
+  if (g === "prev") { sizePrev(); draw(); }
+  if (g === "suggest") suggest();
+  if (g === "clear") { if (!confirm(`Delete all ${keys().length} ${fmt} keyframes of this clip?`)) return; fr().keys[camId()] = []; touch(); frBox(); }
+  if (g === "still") { pauseAll(); const t = T(); $("mtxt").textContent = `rendering ${fmt} at ${hms(t)} as the export draws it …`; $("mimg").removeAttribute("src"); $("modal").style.display = "flex";
+    const r = await post("clip_still", { clip: clip(), fmt, t }); if (r.error) { $("mtxt").textContent = r.error; return; }
+    $("mimg").src = `/api/media?game=${encodeURIComponent(GAME)}&key=clip_previews&name=${encodeURIComponent(r.name)}`; $("mtxt").textContent = `${fmt} at ${hms(t)} (without the scoreboard)`; }
+});
+$("mclose").onclick = () => $("modal").style.display = "none";
+function setTimes(c, a, b) { if (b < a) [a, b] = [b, a]; if (b - a < 1) b = a + 1; c.start = r2(Math.max(0, a)); c.end = r2(Math.min(DUR(), b)); touch(); }
+function setRep(c, a, b) { if (b < a) [a, b] = [b, a]; if (b - a < 0.5) b = a + 0.5; c.replay = { a: r2(a), b: r2(b), speed: c.replay?.speed || 0.5 }; touch(false); }
+function act(a) {
+  const c = clip(), t = r2(T()); if (!c) return;
+  if (a === "start") setTimes(c, t, Math.max(c.end, t + 1));
+  if (a === "end") setTimes(c, Math.min(c.start, t - 1), t);
+  if (a === "r0") setRep(c, t, Math.max(c.replay?.b ?? t + 4, t + 0.5));
+  if (a === "r1") setRep(c, Math.min(c.replay?.a ?? t - 4, t - 0.5), t);
+  if (a === "norep") { c.replay = null; touch(false); }
+  if (a === "up" && cur) { [C[cur - 1], C[cur]] = [C[cur], C[cur - 1]]; cur--; touch(false); }
+  if (a === "down" && cur < C.length - 1) { [C[cur + 1], C[cur]] = [C[cur], C[cur + 1]]; cur++; touch(false); }
+  if (a === "del") { if (!confirm(`Remove clip ${cur + 1} (${what(c, cur)})?`)) return; C.splice(cur, 1); cur = Math.max(0, Math.min(cur, C.length - 1)); touch(); }
+  show();
+}
+$("box").addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b) act(b.dataset.a); });
+$("box").addEventListener("change", e => {
+  const c = clip(), el = e.target, f = el.dataset.f; if (!c || !f) return;
+  if (f === "name") c.name = el.value.trim() || undefined;
+  if (f === "reel") c.reel = el.checked;
+  if (["scoreboard", "replay_scoreboard", "scoreboard_in", "scoreboard_out"].includes(f)) { if (el.checked) delete c[f]; else c[f] = false; }
+  if (f === "lang") c.lang = el.value;
+  if (f === "rsound") c.replay.sound = el.value;
+  if (f === "rspeed") c.replay.speed = +el.value;
+  if (f === "replay_camera") { if (el.value) c.replay_camera = el.value; else delete c.replay_camera; }
+  if (["start", "end", "r0", "r1"].includes(f)) { const v = parseT(el.value); if (isNaN(v)) { msg("times: h:mm:ss, e.g. 0:45:12.5", true); box(); return; }
+    if (f === "start") setTimes(c, v, Math.max(c.end, v + 1)); if (f === "end") setTimes(c, c.start, v);
+    if (f === "r0") setRep(c, v, c.replay.b); if (f === "r1") setRep(c, c.replay.a, v); seek(f === "end" ? c.end : f === "r1" ? c.replay.b : v); }
+  touch(["start", "end"].includes(f)); show();
+});
+$("list").addEventListener("click", e => { const ck = e.target.closest("[data-reel]"); if (ck) { C[+ck.dataset.reel].reel = ck.checked; touch(false); list(); box(); return; }
+  const r = e.target.closest("[data-i]"); if (r) choose(+r.dataset.i); });
+$("add").onclick = () => { const t = T(); C.splice(cur + 1, 0, newClip(Math.max(0, t - 10), t + 3)); cur = C.length === 1 ? 0 : cur + 1; touch(); show(); fit(); };
+$("dup").onclick = () => { const c = clip(); if (!c) return; const d = JSON.parse(JSON.stringify(c)); delete d.id; d.name = (c.name || what(c, cur)) + " (2)"; d.reel = false;
+  C.splice(cur + 1, 0, d); cur++; touch(); show(); msg("duplicated (not in the reel): add overlays, framing … (not saved yet)"); };
+$("goals").onclick = async () => { const d = await (await fetch(`/api/tool/clipset?game=${encodeURIComponent(GAME)}&fresh=1${LOW ? "&low=1" : ""}`)).json();
+  const have = new Set(C.map(goalOf)), add = d.clips.filter(c => !have.has(goalOf(c)));
+  if (!add.length) { msg("every goal has a clip"); return; } C.push(...add); C.sort((a, b) => a.start - b.start); touch(false); show(); msg(`${add.length} goal clip${add.length === 1 ? "" : "s"} added (not saved yet)`); };
+
+// ---------------------------------------------------------------- tactics overlays (times: game seconds; shown as clip seconds)
+const OVN = { players: "Players", lines: "Lines", area: "Area", ball: "Ball tail", lower: "Name / text" };
+const SOUNDS = [["continue", "Game sound continues"], ["slowed", "Slowed sound"], ["off", "No sound"]];
+function soundSel(f, v, opts = SOUNDS, attr = "data-f") { return `<select ${attr}="${f}">${opts.map(([k, l]) => `<option value="${k}" ${v === k ? "selected" : ""}>${l}</option>`).join("")}</select>`; }
+const pname = n => (D.roster || {})[n] || "";
+function ovLabel(o) {
+  if (o.type === "lower") return o.player ? `#${o.player} ${pname(o.player)}`.trim() : "Text: " + (o.text || "–");
+  if (o.type === "players") return "Players " + (o.own === "all" ? "all ours" : (o.own || []).join(" ") || "–") + (o.opp ? " + opp" : "");
+  if (o.type === "lines") return "Lines " + (o.pairs || []).map(p => p.join("-")).join(", ");
+  if (o.type === "area") return "Area " + (o.players || []).join("-");
+  return "Ball tail";
+}
+function newOverlay(type) {
+  const c = clip(); if (!c) return; if (!D.players && type !== "lower") { msg("tactics overlays need the player positions (Tools › Game data)", true); return; }
+  const a = r2(Math.max(c.start, Math.min(c.end - 0.5, T()))), b = r2(type === "lower" ? c.end : Math.min(c.end, a + 3)), o = { type, from: a, to: b };
+  if (type === "lower") { const g = D.goals[goalOf(c) ?? -1], n = g?.team === "own" && g.scorer ? String(g.scorer) : Object.keys(D.roster || {})[0];
+    if (n) o.player = n; else o.text = ""; }
+  if (type === "players") Object.assign(o, { own: "all", opp: false, rings: true, markers: true });
+  if (type === "lines") Object.assign(o, { pairs: [], distances: true });
+  if (type === "area") Object.assign(o, { players: [], distances: true });
+  if (type === "ball") Object.assign(o, { tail: 0.6 });
+  c.overlays = c.overlays || []; c.overlays.push(o); sel = { k: "ov", i: c.overlays.length - 1 }; touch(false); show();
+}
+document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => newOverlay(b.dataset.add));
+function ovBox() {
+  const c = clip(), bx = $("ovbox"), o = sel?.k === "ov" ? c?.overlays?.[sel.i] : null;
+  if (!c) { bx.innerHTML = ""; return; }
+  if (!o) { bx.innerHTML = `<span class="h">${(c.overlays || []).length ? `${c.overlays.length} overlay${c.overlays.length === 1 ? "" : "s"}: click a row on the timeline to set what it shows.` : "None. Add one with the buttons below the timeline (players with circles and numbers, lines with distances, an area, the ball's tail); each has its own time on the timeline."}</span>`; outBox(); return; }
+  const ck = (k, l, v) => `<label class="ck"><input type="checkbox" data-o="${k}" ${v ? "checked" : ""}> ${l}</label>`, cs = v => (v - c.start).toFixed(1);
+  let h = `<b>${OVN[o.type]}</b> <span class="h">clip second</span> <input type="text" data-o="from" value="${cs(o.from)}"> – <input type="text" data-o="to" value="${cs(o.to)}">`;
+  if (o.type === "players") h += `<label>Our players</label><div class="nums">${D.numbers.map(n => `<label><input type="checkbox" data-num="${n}" ${o.own === "all" || (o.own || []).includes(n) ? "checked" : ""}>${n}</label>`).join("")}</div>
+    <div class="row" style="margin-top:6px"><button class="btn sm ghost" data-oall="1">All</button><button class="btn sm ghost" data-oall="0">None</button></div>
+    ${ck("opp", "Opponents (all)", o.opp)}${ck("rings", "Circles on the floor", o.rings !== false)}${ck("markers", "Triangle + number over the head", o.markers !== false)}
+    <div class="row" style="${o.markers === false ? "opacity:.45" : ""}"><label style="flex:0 0 auto;margin:0">Marker size</label><select data-o="marker_size" ${o.markers === false ? "disabled" : ""}><option value="regular" ${o.marker_size !== "large" ? "selected" : ""}>Regular</option><option value="large" ${o.marker_size === "large" ? "selected" : ""}>Large</option></select></div>`;
+  if (o.type === "lines") h += `<label>Lines between players (e.g. 15-91, 98-94)</label><input type="text" data-o="pairs" value="${(o.pairs || []).map(p => p.join("-")).join(", ")}">${ck("distances", "Show distances", o.distances !== false)}`;
+  if (o.type === "area") h += `<label>Area between 3–5 players (e.g. 15, 91, 98, 94)</label><input type="text" data-o="players" value="${(o.players || []).join(", ")}">${ck("distances", "Show distances on its edges", o.distances !== false)}`;
+  if (o.type === "lower") { const ros = Object.entries(D.roster || {});
+    h += `<label>Shows</label><select data-o="who"><option value="" ${o.player ? "" : "selected"}>Other text…</option>${ros.map(([n, nm]) => `<option value="${esc(n)}" ${o.player === n ? "selected" : ""}>#${esc(n)} ${esc(nm)}</option>`).join("")}${o.player && !(o.player in (D.roster || {})) ? `<option value="${esc(o.player)}" selected>#${esc(o.player)}</option>` : ""}</select>
+    ${o.player ? `<p class="h">Number box + name (from the match record's roster).</p>` : `<label>Text <span class="h">(no number box; long texts get smaller, then cut)</span></label><input type="text" data-o="text" maxlength="80" value="${esc(o.text || "")}" placeholder="e.g. Great save by our goalie">`}
+    ${ck("replay", "Also during the replay", o.replay)}`; }
+  if (o.type === "ball") h += `<label>Length of the tail</label><select data-o="tail">${[[0.4, "Short"], [0.6, "Medium"], [1.2, "Long"]].map(([v, l]) => `<option value="${v}" ${+o.tail === v ? "selected" : ""}>${l}</option>`).join("")}</select>${D.ball ? "" : `<p class="h">This game has no ball path yet (Tools › Ball detection).</p>`}`;
+  h += `<div class="row" style="margin-top:8px"><button class="btn sm ghost" data-odel="1">Delete this overlay</button><button class="btn sm ghost" data-odone="1">Done</button></div>`;
+  bx.innerHTML = h; outBox();
+}
+function outBox() {
+  const c = clip(), has = (c?.overlays || []).length || c?.board; $("outbox").style.display = c ? "" : "none"; if (!c) return;
+  $("outbox").innerHTML = `<div class="row"><div><label>Tactics board</label><select data-b="board"><option value="video" ${!c.board || c.board === "video" ? "selected" : ""}>None</option><option value="inset" ${c.board === "inset" ? "selected" : ""}>Inset in the video</option><option value="board" ${c.board === "board" ? "selected" : ""}>Board only (no video)</option></select></div>
+    ${c.board === "inset" ? `<div><label>Where</label><select data-b="board_pos">${[["top", "Top"], ["top-left", "Top left"], ["top-right", "Top right"], ["bottom-left", "Bottom left"], ["bottom", "Bottom"], ["bottom-right", "Bottom right"]].map(([v, l]) => `<option value="${v}" ${(c.board_pos || "top") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>` : ""}</div>
+    ${has ? `<p class="h">Overlays and board are drawn in every format, from the main camera's original.</p>` : ""}`;
+}
+$("outbox").addEventListener("change", e => { const c = clip(), k = e.target.dataset.b; if (!k) return; if (k === "board") { if (e.target.value === "video") delete c.board; else c.board = e.target.value; } else c.board_pos = e.target.value; touch(false); outBox(); list(); });
+$("ovbox").addEventListener("change", e => {
+  const c = clip(), o = c.overlays[sel.i], el = e.target, k = el.dataset.o;
+  if (el.dataset.num) { const own = [...document.querySelectorAll("#ovbox [data-num]")].filter(x => x.checked).map(x => x.dataset.num); o.own = own.length === D.numbers.length ? "all" : own; }
+  else if (k === "from" || k === "to") { const v = +el.value.replace(",", "."); if (!isNaN(v)) o[k] = r2(Math.max(c.start, Math.min(c.end, c.start + v))); if (o.to < o.from) [o.from, o.to] = [o.to, o.from]; }
+  else if (k === "pairs") o.pairs = el.value.split(",").map(x => x.trim()).filter(Boolean).map(x => x.split(/\s*-\s*/)).filter(p => p.length === 2);
+  else if (k === "players") o.players = el.value.split(",").map(x => x.trim()).filter(Boolean);
+  else if (k === "tail") o.tail = +el.value;
+  else if (k === "marker_size") { if (el.value === "large") o.marker_size = "large"; else delete o.marker_size; }     // 0.5.6
+  else if (k === "who") { if (el.value) { o.player = el.value; delete o.text; } else { delete o.player; o.text = o.text || ""; } }
+  else if (k === "text") o.text = el.value;
+  else if (k) o[k] = el.checked;
+  touch(false); layout(); draw(); ovBox(); selBox();
+});
+$("ovbox").addEventListener("click", e => {
+  const a = e.target.closest("[data-oall]"), d = e.target.closest("[data-odel]"), dn = e.target.closest("[data-odone]"), c = clip();
+  if (a) { c.overlays[sel.i].own = a.dataset.oall === "1" ? "all" : []; touch(false); ovBox(); layout(); draw(); }
+  if (d) { c.overlays.splice(sel.i, 1); sel = null; touch(false); show(); }
+  if (dn) { sel = null; ovBox(); draw(); selBox(); }
+});
+
+// ======================================================================== timeline over the whole game
+let ROWS = [];
+function layout() {
+  const c = clip();
+  ROWS = [{ k: "clip", name: "Clips", h: 32 }, { k: "rep", name: "Replay", h: 22 }, { k: "slow", name: "Slow motion", h: 22 }, { k: "freeze", name: "Freeze frames", h: 22 },
+    { k: "keys", name: `Keyframes ${fmt}`, h: 20 }, ...(c?.overlays || []).map((o, i) => ({ k: "ov", i, name: ovLabel(o), h: 20 }))];
+  const H = rowY(ROWS.length) + 6; tl.style.height = H + "px"; tl._h = H; $("tlspace").style.width = (LBL + DUR() * pps + 20) + "px";
+}
+function rowY(i) { let y = RULER; for (let j = 0; j < i; j++) y += ROWS[j].h + 3; return y; }
+const v0 = () => wrap.scrollLeft / pps, Xp = t => LBL + (t - v0()) * pps, Tp = px => v0() + (px - LBL) / pps;
+function drawTl() {
+  if (!D || !ROWS.length) return; const c = clip();
+  const W = wrap.clientWidth, H = tl._h || 120, dpr = devicePixelRatio || 1;
+  tl.style.width = W + "px"; tl.style.marginTop = "-1px"; tl.width = Math.round(W * dpr); tl.height = Math.round(H * dpr);
+  const x = tl.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.fillStyle = "#221830"; x.fillRect(0, 0, W, H);
+  const a = v0(), b = Tp(W), span = b - a, step = span > 1200 ? 300 : span > 400 ? 60 : span > 120 ? 30 : span > 40 ? 10 : span > 15 ? 5 : 1;
+  x.fillStyle = "#a99fb8"; x.font = "11px 'League Spartan'"; x.textAlign = "center";
+  for (let t = Math.ceil(a / step) * step; t <= b; t += step) { const px = Xp(t); if (px < LBL) continue; x.fillRect(px, 15, 1, 6); x.fillText(hms(t, 0), px, 11); }
+  ROWS.forEach((r, i) => { x.fillStyle = r.k === "ov" && sel?.k === "ov" && sel.i === r.i ? "#3a2a55" : "#2c2040"; x.fillRect(LBL, rowY(i), W - LBL, r.h); });
+  if (M.kind === "yt" && M.cut) { x.fillStyle = "rgba(0,0,0,.45)"; let prev = 0;
+    for (const [, s, d] of [...M.cut.s].sort((p, q) => p[1] - q[1])) { if (s > prev) x.fillRect(Math.max(LBL, Xp(prev)), RULER, Math.max(0, Xp(s) - Math.max(LBL, Xp(prev))), H - RULER); prev = s + d; }
+    if (DUR() > prev) x.fillRect(Math.max(LBL, Xp(prev)), RULER, W, H - RULER); }
+  for (const g of D.goals) { const px = Xp(g.t); if (px < LBL || px > W) continue; x.fillStyle = g.team === "own" ? "#f2c14e" : "#a99fb8"; x.fillRect(px - 1, RULER - 2, 2, H - RULER);
+    x.font = "700 10px 'League Spartan'"; x.textAlign = "left"; x.fillText(g.score, px + 3, RULER + 8); x.textAlign = "center"; }
+  let y = rowY(0);
+  C.forEach((q, i) => { const p0 = Math.max(LBL, Xp(q.start)), p1 = Math.min(W, Xp(q.end)); if (p1 <= p0) return; const on = i === cur;
+    x.fillStyle = on ? "rgba(122,70,168,.95)" : q.reel === false ? "rgba(122,70,168,.25)" : "rgba(122,70,168,.5)"; x.fillRect(p0, y + (on ? 0 : 4), p1 - p0, ROWS[0].h - (on ? 0 : 8));
+    if (on) { x.fillStyle = "#eeebde"; if (Xp(q.start) >= LBL) x.fillRect(Xp(q.start) - 2, y, 4, ROWS[0].h); x.fillRect(Xp(q.end) - 2, y, 4, ROWS[0].h); }
+    if (p1 - p0 > 26) { x.fillStyle = "#eeebde"; x.font = (on ? "600 " : "") + "11px 'League Spartan'"; x.fillText(String(i + 1), (p0 + p1) / 2, y + 20); } });
+  if (drag?.k === "new") { const p0 = Math.max(LBL, Xp(Math.min(drag.t0, drag.t1))), p1 = Xp(Math.max(drag.t0, drag.t1)); x.fillStyle = "rgba(242,193,78,.45)"; x.fillRect(p0, y, p1 - p0, ROWS[0].h); }
+  if (typeof pending === "number" && Xp(pending) >= LBL) { x.fillStyle = "#f2c14e"; x.fillRect(Xp(pending) - 2, y - 2, 4, ROWS[0].h + 4); }
+  if (c) {
+    // dim the clip-only rows outside the clip
+    x.fillStyle = "rgba(23,16,31,.55)"; const y2 = rowY(2); x.fillRect(LBL, y2, Math.max(0, Math.min(W, Xp(c.start)) - LBL), H - y2); x.fillRect(Math.max(LBL, Xp(c.end)), y2, W, H - y2);
+    y = rowY(1); if (c.replay) { const p0 = Math.max(LBL, Xp(c.replay.a)), p1 = Math.min(W, Xp(c.replay.b)); if (p1 > p0) { x.fillStyle = sel?.k === "rep" ? "#f2c14e" : "rgba(242,193,78,.8)"; x.fillRect(p0, y + 2, p1 - p0, ROWS[1].h - 4);
+      x.fillStyle = "#17101f"; x.font = "700 11px 'League Spartan'"; if (p1 - p0 > 40) x.fillText("replay " + Math.round((c.replay.speed || 0.5) * 100) + " %" + ({ slowed: " · slowed sound", off: " · no sound" }[c.replay.sound] || ""), (p0 + p1) / 2, y + 15); } }
+    y = rowY(2); (c.slow || []).forEach((s, i) => { const p0 = Math.max(LBL, Xp(s[0])), p1 = Xp(s[1]); if (p1 < LBL) return; const on = sel?.k === "slow" && sel.i === i;
+      x.fillStyle = on ? "#62b6ff" : "rgba(98,182,255,.6)"; x.fillRect(p0, y + 2, p1 - p0, ROWS[2].h - 4); x.fillStyle = "#17101f"; x.font = "700 11px 'League Spartan'"; if (p1 - p0 > 30) x.fillText(Math.round(s[2] * 100) + " %" + (s[3] === "off" ? " · no sound" : ""), (p0 + p1) / 2, y + 15); });
+    y = rowY(3); (c.freeze || []).forEach((z, i) => { const px = Xp(z[0]); if (px < LBL) return; const on = sel?.k === "freeze" && sel.i === i;
+      x.fillStyle = on ? "#ff7a6b" : "rgba(255,122,107,.75)"; x.beginPath(); x.moveTo(px, y + 1); x.lineTo(px + 8, y + 11); x.lineTo(px, y + 21); x.lineTo(px - 8, y + 11); x.fill();
+      x.fillStyle = "#eeebde"; x.font = "600 11px 'League Spartan'"; x.textAlign = "left"; x.fillText(z[1] + " s", px + 11, y + 15); x.textAlign = "center"; });
+    y = rowY(4); const F = c.framing?.[fmt]; if (F?.mode === "rink") { x.fillStyle = "#a99fb8"; x.font = "11px 'League Spartan'"; x.textAlign = "left"; x.fillText("whole rink", Math.max(LBL + 4, Xp(c.start) + 4), y + 14); x.textAlign = "center"; }
+    else for (const k of keys()) { const px = Xp(k.t); if (px < LBL) continue; x.fillStyle = F?.mode === "keys" ? "#ffd400" : "rgba(255,212,0,.35)"; x.save(); x.translate(px, y + 10); x.rotate(Math.PI / 4); x.fillRect(-4, -4, 8, 8); x.restore(); }
+    ROWS.forEach((row, i) => { if (row.k !== "ov") return; const o = (c.overlays || [])[row.i], yy = rowY(i), on = sel?.k === "ov" && sel.i === row.i; if (!o) return;
+      const p0 = Xp(o.from), p1 = Math.max(Xp(o.to), p0 + 3); if (p1 < LBL) return;
+      x.fillStyle = on ? "#6fcf97" : "rgba(111,207,151,.6)"; x.fillRect(Math.max(LBL, p0), yy + 3, p1 - Math.max(LBL, p0), row.h - 6);
+      if (on) { x.fillStyle = "#eeebde"; if (p0 >= LBL) x.fillRect(p0 - 2, yy, 4, row.h); x.fillRect(p1 - 2, yy, 4, row.h); } });
+  }
+  const ph = Xp(T()); if (ph >= LBL && ph <= W) { x.fillStyle = "#fff"; x.fillRect(ph - 1, 4, 2, H - 6); }
+  x.fillStyle = "#1d1528"; x.fillRect(0, 0, LBL, H); x.textAlign = "left";
+  ROWS.forEach((r, i) => { x.fillStyle = r.k === "ov" ? (sel?.k === "ov" && sel.i === r.i ? "#6fcf97" : "#cfe9d9") : "#eeebde"; x.font = (r.k === "ov" ? "500 " : "600 ") + "12px 'League Spartan'";
+    let t = r.name; while (x.measureText(t + "…").width > LBL - 14 && t.length > 4) t = t.slice(0, -1); x.fillText(t === r.name ? t : t + "…", 8, rowY(i) + r.h / 2 + 4); });
+}
+wrap.addEventListener("scroll", drawTl);
+function zoom(f, keepT) { const t = keepT ?? T(), px = Xp(t); pps = Math.max(0.03, Math.min(80, pps * f)); layout(); wrap.scrollLeft = Math.max(0, t * pps - (px - LBL)); drawTl(); }
+function fit() { const c = clip(); if (!c) return; const W = wrap.clientWidth - LBL - 20, a = Math.min(c.start, c.replay?.a ?? c.start) - 5, b = Math.max(c.end, c.replay?.b ?? c.end) + 5;
+  pps = Math.max(0.03, Math.min(80, W / (b - a))); layout(); wrap.scrollLeft = Math.max(0, a * pps); drawTl(); }
+$("zin").onclick = () => zoom(1.6); $("zout").onclick = () => zoom(1 / 1.6); $("zfit").onclick = fit;
+$("zall").onclick = () => { pps = Math.max(0.03, (wrap.clientWidth - LBL - 20) / DUR()); layout(); wrap.scrollLeft = 0; drawTl(); };
+wrap.addEventListener("wheel", e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = tl.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, Tp(e.clientX - r.left)); } }, { passive: false });
+function hit(e) { const r = tl.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; return { px, py, t: Tp(px), row: ROWS.findIndex((rw, i) => py >= rowY(i) && py <= rowY(i) + rw.h) }; }
+const near = (h, t) => Math.abs(h.px - Xp(t)) < 6;
+tl.addEventListener("mousedown", e => {
+  const h = hit(e), R = ROWS[h.row], c = clip(); pauseAll();
+  if (h.px < LBL) { if (R?.k === "ov") { sel = { k: "ov", i: R.i }; ovBox(); selBox(); drawTl(); } return; }
+  if (!R) { seek(h.t); drag = { k: "seek" }; return; }
+  const t = r2(h.t);
+  if (R.k === "clip") {
+    if (c && near(h, c.start)) drag = { k: "c0" }; else if (c && near(h, c.end)) drag = { k: "c1" };
+    else if (c && h.t > c.start && h.t < c.end) drag = { k: "cm", off: h.t - c.start, x0: h.px, s0: c.start };
+    else { const i = C.findIndex(q => h.t >= q.start && h.t <= q.end); if (i >= 0) { choose(i, false); return; } drag = { k: "new", t0: h.t, t1: h.t, x0: h.px }; }
+  } else if (!c) { seek(h.t); drag = { k: "seek" }; return; }
+  else if (R.k === "rep") { const rp = c.replay; sel = { k: "rep" };
+    if (rp && near(h, rp.a)) drag = { k: "r0" }; else if (rp && near(h, rp.b)) drag = { k: "r1" };
+    else if (rp && h.t > rp.a && h.t < rp.b) drag = { k: "rm", off: h.t - rp.a, w: rp.b - rp.a };
+    else { c.replay = { a: t, b: r2(t + 0.1), speed: c.replay?.speed || 0.5 }; drag = { k: "r1", fresh: true }; touch(false); } }
+  else if (R.k === "slow") { const i = (c.slow || []).findIndex(s => h.t >= s[0] - 0.05 && h.t <= s[1] + 0.05);
+    if (i >= 0) { const s = c.slow[i]; sel = { k: "slow", i }; drag = near(h, s[0]) ? { k: "s0", i } : near(h, s[1]) ? { k: "s1", i } : { k: "sm", i, off: h.t - s[0] }; }
+    else if (h.t >= c.start && h.t <= c.end) { c.slow = c.slow || []; c.slow.push([t, r2(Math.min(c.end, t + 0.1)), 0.5]); sel = { k: "slow", i: c.slow.length - 1 }; drag = { k: "s1", i: sel.i, fresh: true }; touch(false); }
+    else { seek(h.t); drag = { k: "seek" }; } }
+  else if (R.k === "freeze") { const i = (c.freeze || []).findIndex(z => Math.abs(h.px - Xp(z[0])) < 10);
+    if (i >= 0) { sel = { k: "freeze", i }; drag = { k: "fz", i }; }
+    else if (h.t >= c.start && h.t <= c.end) { c.freeze = c.freeze || []; c.freeze.push([t, 2]); sel = { k: "freeze", i: c.freeze.length - 1 }; drag = { k: "fz", i: sel.i }; touch(false); }
+    else { seek(h.t); drag = { k: "seek" }; } }
+  else if (R.k === "keys") { const K = keys(), i = K.findIndex(k => Math.abs(h.px - Xp(k.t)) < 7); if (i >= 0) { sel = { k: "key", i }; seek(K[i].t); drag = { k: "kt", i }; } else { seek(h.t); drag = { k: "seek" }; } }
+  else if (R.k === "ov") { const o = c.overlays[R.i]; sel = { k: "ov", i: R.i }; ovBox();
+    if (near(h, o.to)) drag = { k: "ov1", i: R.i }; else if (near(h, o.from)) drag = { k: "ov0", i: R.i };
+    else if (h.t > o.from && h.t < o.to) drag = { k: "ovm", i: R.i, off: h.t - o.from };
+    else if (h.t >= c.start && h.t <= c.end) { o.from = t; o.to = t; drag = { k: "ov1", i: R.i, fresh: true }; touch(false); }
+    else { seek(h.t); drag = { k: "seek" }; } }
+  drawTl(); selBox();
+});
+addEventListener("mousemove", e => {
+  if (!drag) return;
+  if (drag.stage) {          // the frame on the stage
+    const r = ov.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top, W = r.width, H = r.height, R = { ...drag.r };
+    if (drag.stage === "move") { R.cx += (ox - drag.x) / W; R.cy += (oy - drag.y) / H; }
+    else R.h = Math.max(.04, Math.min(1.2, drag.r.h * Math.hypot(ox - drag.c[0], oy - drag.c[1]) / Math.max(drag.d0, 1)));
+    R.t = r3(T()); drag.cur = R; draw(); return;
+  }
+  const h = hit(e), c = clip(), t = r2(Math.max(0, Math.min(DUR(), h.t))), cl = v => r2(Math.max(c.start, Math.min(c.end, v)));
+  if (drag.k === "seek") { seek(h.t); return; }
+  if (drag.k === "new") drag.t1 = h.t;
+  if (drag.k === "c0") { c.start = Math.min(t, r2(c.end - 1)); seek(c.start); }
+  if (drag.k === "c1") { c.end = Math.max(t, r2(c.start + 1)); seek(c.end); }
+  if (drag.k === "cm") { const ns = r2(Math.max(0, h.t - drag.off)); shiftClip(c, ns - c.start); }
+  if (drag.k === "r0") { c.replay.a = Math.min(t, r2(c.replay.b - 0.3)); seek(c.replay.a); }
+  if (drag.k === "r1") { c.replay.b = Math.max(t, r2(c.replay.a + 0.3)); seek(c.replay.b); }
+  if (drag.k === "rm") { c.replay.a = r2(Math.max(0, h.t - drag.off)); c.replay.b = r2(c.replay.a + drag.w); }
+  if (drag.k === "s0") { const s = c.slow[drag.i]; s[0] = Math.min(s[1] - 0.1, cl(t)); }
+  if (drag.k === "s1") { const s = c.slow[drag.i]; s[1] = Math.max(s[0] + 0.1, cl(t)); }
+  if (drag.k === "sm") { const s = c.slow[drag.i], w = s[1] - s[0], a = Math.max(c.start, Math.min(c.end - w, h.t - drag.off)); s[0] = r2(a); s[1] = r2(a + w); }
+  if (drag.k === "fz") c.freeze[drag.i][0] = cl(t);
+  if (drag.k === "kt") { const K = keys(), k = K[drag.i]; k.t = r3(t); seek(k.t); }
+  if (drag.k === "ov0") { const o = c.overlays[drag.i]; o.from = Math.min(o.to, cl(t)); }
+  if (drag.k === "ov1") { const o = c.overlays[drag.i]; o.to = Math.max(o.from, cl(t)); }
+  if (drag.k === "ovm") { const o = c.overlays[drag.i], w = o.to - o.from, a = Math.max(c.start, Math.min(c.end - w, h.t - drag.off)); o.from = r2(a); o.to = r2(a + w); }
+  if (drag.k !== "new") { dirty = true; msg("not saved yet"); }
+  drawTl(); if (drag.k.startsWith("ov")) ovBox(); tags();
+});
+addEventListener("mouseup", e => {
+  if (!drag) return; const d = drag; drag = null; const c = clip();
+  if (d.stage) { if (d.cur) { toKeys(); const K = keys(), i = keyAt(d.cur.t); if (i >= 0) K.splice(i, 1); K.push({ t: d.cur.t, cx: r3(d.cur.cx), cy: r3(d.cur.cy), h: r3(d.cur.h) }); K.sort((a, b) => a.t - b.t); touch(); frBox(); } draw(); return; }
+  if (d.k === "new") {
+    const r = tl.getBoundingClientRect();
+    if (Math.abs(e.clientX - r.left - d.x0) > 4) { pending = null; const n = newClip(0, 1); setTimes(n, d.t0, d.t1); C.splice(cur + 1, 0, n); cur = C.length === 1 ? 0 : cur + 1; }
+    else if (typeof pending !== "number") { pending = d.t0; seek(d.t0); msg("click a second time for a new clip from here to there, or just play from here"); setTimeout(() => { if (pending === d.t0) { pending = null; drawTl(); } }, 6000); }
+    else { const a = pending; pending = null; const n = newClip(0, 1); setTimes(n, a, d.t0); C.splice(cur + 1, 0, n); cur = C.length === 1 ? 0 : cur + 1; }
+    show(); return;
+  }
+  if (d.fresh && d.k === "r1" && c.replay.b - c.replay.a < 0.3) c.replay.b = r2(c.replay.a + 4);
+  if (d.fresh && d.k === "s1") { const s = c.slow[d.i]; if (s[1] - s[0] < 0.3) s[1] = r2(Math.min(c.end, s[0] + 1.5)); }
+  if (d.fresh && d.k === "ov1") { const o = c.overlays[d.i]; if (o.to - o.from < 0.3) o.to = r2(Math.min(c.end, o.from + 3)); ovBox(); }
+  if (d.k === "kt") { keys().sort((a, b) => a.t - b.t); }
+  if (["c0", "c1", "cm", "kt"].includes(d.k)) loadTrack();
+  if (d.k === "cm" && Math.abs(c.start - d.s0) > 0.01) setSource();
+  show();
+});
+function selBox() {
+  const c = clip(), b = $("selbox"); if (!c) { b.innerHTML = ""; return; }
+  if (sel?.k === "slow" && c.slow?.[sel.i]) { const s = c.slow[sel.i];
+    b.innerHTML = `<b>Slow motion</b> ${hms(s[0])} – ${hms(s[1])} · speed ${[50, 25].map(p => `<button class="btn sm ${Math.round(s[2] * 100) === p ? "primary" : ""}" data-sp="${p}">${p} %</button>`).join("")}
+      <input type="number" id="spcustom" min="5" max="95" value="${Math.round(s[2] * 100)}" style="width:70px"> % · sound ${soundSel("slsound", s[3] === "off" ? "off" : "slowed", [["slowed", "Slowed sound"], ["off", "No sound"]], "id")} <button class="btn sm ghost" data-del="slow">Delete</button>`; }
+  else if (sel?.k === "freeze" && c.freeze?.[sel.i]) { const z = c.freeze[sel.i];
+    b.innerHTML = `<b>Freeze frame</b> at ${hms(z[0])} · holds <input type="number" id="fzsec" min="0.5" max="10" step="0.5" value="${z[1]}" style="width:70px"> s <button class="btn sm ghost" data-del="freeze">Delete</button>`; }
+  else if (sel?.k === "rep" && c.replay) b.innerHTML = `<b>Replay</b> ${hms(c.replay.a)} – ${hms(c.replay.b)}, shown after the clip at ${Math.round((c.replay.speed || .5) * 100)} % · sound ${soundSel("rpsound", c.replay.sound || "continue", SOUNDS, "id")} <button class="btn sm ghost" data-del="replay">Delete</button>`;
+  else if (sel?.k === "key" && keys()[sel.i]) b.innerHTML = `<b>Keyframe ${fmt}</b> at ${hms(keys()[sel.i].t, 2)}: drag it on the timeline, or the frame on the picture <button class="btn sm ghost" data-del="key">Delete</button>`;
+  else if (sel?.k === "ov" && c.overlays?.[sel.i]) { const o = c.overlays[sel.i]; b.innerHTML = `<b>${esc(ovLabel(o))}</b> · ${hms(o.from)} – ${hms(o.to)} · set what it shows on the right`; }
+  else b.innerHTML = `<span class="h">Clips row: click a clip to choose it, drag its ends or the whole bar (everything in it moves along), drag over an empty part for a new clip · Replay / Slow motion: drag in the row · Freeze: click in the row · scroll sideways for the whole game (⌘ + scroll zooms)</span>`;
+}
+$("selbox").addEventListener("click", e => { const c = clip(), sp = e.target.closest("[data-sp]"), dl = e.target.closest("[data-del]");
+  if (sp) { c.slow[sel.i][2] = +sp.dataset.sp / 100; touch(false); }
+  if (dl) { delSel(); return; }
+  drawTl(); selBox(); list(); });
+$("selbox").addEventListener("change", e => { const c = clip();
+  if (e.target.id === "spcustom") c.slow[sel.i][2] = Math.max(5, Math.min(95, +e.target.value)) / 100;
+  if (e.target.id === "slsound") { const s_ = c.slow[sel.i]; s_.length = 3; if (e.target.value === "off") s_.push("off"); }
+  if (e.target.id === "rpsound") { c.replay.sound = e.target.value; box(); }
+  if (e.target.id === "fzsec") c.freeze[sel.i][1] = Math.max(0.5, Math.min(10, +e.target.value));
+  touch(false); drawTl(); selBox(); list(); });
+function delSel() { const c = clip(); if (!sel || !c) return;
+  if (sel.k === "rep") c.replay = null; else if (sel.k === "key") { keys().splice(sel.i, 1); loadTrack(); } else if (sel.k === "ov") c.overlays.splice(sel.i, 1); else (c[sel.k] || []).splice(sel.i, 1);
+  sel = null; touch(false); show(); }
+
+// ======================================================================== playing: the clip as exported (slow motion, freeze frames), the replay
+function playClip() { const c = clip(); if (!c || !M.el) return; pauseAll(); seek(c.start); play = { mode: "clip", until: c.end, fz: new Set() }; M.el.play(); }
+function playRep() { const c = clip(); if (!c?.replay || !M.el) { msg("this clip has no replay", true); return; } pauseAll(); seek(c.replay.a); play = { mode: "rep", until: c.replay.b }; M.el.playbackRate = c.replay.speed || .5; M.el.play(); }
+$("play").onclick = playClip; $("playr").onclick = playRep; $("pause").onclick = pauseAll;
+function follow() { const ph = Xp(T()), W = wrap.clientWidth; if (ph > W - 30 || ph < LBL) wrap.scrollLeft = Math.max(0, (T() - (W - LBL) / pps * 0.2) * pps); }
+function tick() {
+  if (M.el && !M.el.paused) {
+    const t = T(), c = clip();
+    if (play?.mode === "clip" && c) {
+      const z = (c.freeze || []).find(q => t >= q[0] && !play.fz.has(q) && t - q[0] < 0.5);
+      if (z) { play.fz.add(z); M.el.pause(); seek(z[0]); setTimeout(() => { if (play?.mode === "clip") M.el.play(); }, z[1] * 1000); }
+      else { const s = (c.slow || []).find(q => t >= q[0] && t < q[1]), r = s ? s[2] : 1; if (Math.abs(M.el.playbackRate - r) > 0.01) M.el.playbackRate = r; }
+    }
+    if (play && t >= play.until) { pauseAll(); seek(play.until); }
+    follow(); draw();
+  }
+  requestAnimationFrame(tick);
+}
+for (const id of ["vid", "camv"]) { const v = $(id); v.addEventListener("seeked", draw); v.addEventListener("loadeddata", () => setTimeout(draw, 50)); }
+$("still").addEventListener("load", draw);
+addEventListener("keydown", e => {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) || e.metaKey || e.ctrlKey) return;
+  const k = e.key, t = T(), c = clip(); let used = true;
+  if (k === " ") { if (M.el?.paused) { play = null; M.el.playbackRate = 1; M.el.play(); } else pauseAll(); }
+  else if (k === "ArrowRight" || k === "ArrowLeft") { pauseAll(); seek(t + (k === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 0.2 : 1)); follow(); }
+  else if (k === "," || k === ".") { pauseAll(); seek(t + (k === "." ? 1 : -1) / FPS()); }
+  else if (k === "i" || k === "I") act("start"); else if (k === "o" || k === "O") act("end");
+  else if (k === "1") act("r0"); else if (k === "2") act("r1"); else if (k === "0") act("norep");
+  else if ((k === "s" || k === "S") && c) { const tt = r2(t); if (tt < c.start || tt > c.end) { msg("slow motion: inside the clip", true); }
+    else if (pending?.slow != null) { const a = Math.min(pending.slow, tt), b = Math.max(pending.slow, tt); pending = null; if (b - a >= 0.2) { c.slow = c.slow || []; c.slow.push([a, b, 0.5]); sel = { k: "slow", i: c.slow.length - 1 }; touch(false); show(); } }
+    else { pending = { slow: tt }; msg("slow motion from here: S again at its end"); } }
+  else if ((k === "f" || k === "F") && c) { const tt = r2(t); if (tt >= c.start && tt <= c.end) { c.freeze = c.freeze || []; c.freeze.push([tt, 2]); sel = { k: "freeze", i: c.freeze.length - 1 }; touch(false); show(); } }
+  else if (k === "k" || k === "K") { setKey(rectAt(t)); draw(); }
+  else if (k === "x" || k === "X") { delKey(); draw(); }
+  else if (k === "p" || k === "P") { sizePrev(); draw(); }
+  else if (k === "r" || k === "R") suggest();
+  else if (k === "[" || k === "]") { const K = keys(), p = k === "[" ? K.filter(q => q.t < t - 1e-3).pop() : K.find(q => q.t > t + 1e-3); if (p) { pauseAll(); seek(p.t); } }
+  else if (k === "ArrowUp") choose(cur - 1); else if (k === "ArrowDown") choose(cur + 1);
+  else if (k === "Delete" || k === "Backspace") delSel();
+  else if (k === "Escape") { pending = null; sel = null; $("modal").style.display = "none"; show(); }
+  else used = false;
+  if (used) { e.preventDefault(); draw(); }
+});
+addEventListener("resize", () => { layout(); draw(); });
+addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ======================================================================== load / save
+function show() { const sd = $("side"), y = sd.scrollTop; layout(); list(); box(); frBox(); ovBox(); layout(); draw(); selBox(); sd.scrollTop = y; }   // 0.5.7: the rows of the chosen clip before anything draws   // 0.5.6: the pane keeps its scroll position
+function fitSoon() { fit(); requestAnimationFrame(() => requestAnimationFrame(fit)); }   // 0.5.6: again once the pane and timeline have their final width
+function choose(i, jump = true) { if (!C.length) return; const was = cur; cur = Math.max(0, Math.min(C.length - 1, i)); pending = null; sel = null; TR = null;
+  if (jump || cur !== was) { pauseAll(); play = null; }
+  setSource().then(() => { show(); if (jump) { seek(clip().start); fitSoon(); } loadTrack(); }); }
+$("save").onclick = async () => {
+  const d = await post("clipset", { clips: C }); if (d.error) { msg("not saved: " + d.error, true); return; }
+  C = d.clips; dirty = false; msg("saved ✓"); show();
+};
+$("discard").onclick = () => { if (!dirty || confirm("Discard the changes since the last save?")) { dirty = false; location.reload(); } };
+$("back").href = "/#" + (Q.get("back") || (LOW ? "low/highlights" : "export/highlights"));
+fetch(`/api/tool/clipset?game=${encodeURIComponent(GAME)}${LOW ? "&low=1" : ""}`).then(r => r.json()).then(async d => {
+  if (d.error) { msg(d.error, true); return; }
+  D = d; C = d.clips; if (!D.formats[fmt]) fmt = "16:9";
+  $("gtitle").textContent = (d.title || "") + (LOW ? (d.low.copy ? " · low data mode: the low copy" : " · low data mode: the full-game video from YouTube") : "");
+  $("foot").innerHTML = LOW ? "Save, then Low data mode › Highlight reel or Single clip › <b>Save the data file</b> (choose the format there)." : "Export: Media export › <b>Highlight reel</b> (the switched-on clips) or <b>Single clip</b> (any clip), each in 16:9, 9:16, 1:1 or 4:5.";
+  if (!d.saved) msg("not saved yet: the clips of the earlier editors, as the exports would use them");
+  const i = Math.max(0, C.findIndex(c => c.id === Q.get("clip"))); cur = i;
+  await setSource(); show(); if (clip()) seek(clip().start); fitSoon(); loadTrack(); requestAnimationFrame(tick);
+  document.fonts.ready.then(() => { layout(); fit(); draw(); });   // 0.5.6: canvas text in League Spartan once the font is in
+});
+</script></body></html>
