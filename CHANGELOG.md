@@ -20,7 +20,7 @@ earlier are not changed: export again to get a new behavior.
 
 ## 0.6.2 (2026-12-26)
 
-- **Games whose ball data comes from the second camera** (the October 2026 games, made with the old pipeline): the ball steps are now off for them, with the reason shown. They work on the main camera only and replaced the good ball data with an almost empty result. New game setting `ball_camera` (`main` / `alt`); the legacy import sets it by itself. Game settings › Game shows a note for such a game.
+- **Games whose ball data comes from the second camera** (for internal usage, legacy IBKW games): the ball steps are now off for them, with the reason shown. They work on the main camera only and replaced the good ball data with an almost empty result. New game setting `ball_camera` (`main` / `alt`); the legacy import sets it by itself. Game settings › Game shows a note for such a game.
 - Legacy import: games without an old Game Center export (e.g. the two halves of a game) get their frame rate from the video, so their clock works.
 - `gcs status` no longer stops with an error while a step is running.
 
