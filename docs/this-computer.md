@@ -104,9 +104,11 @@ frames with a ball and points here when it is low.
    (`ball/labels.json`), and travel with an exported game.
 2. **Train.** Tick the games with labels and **Train**: 20 minutes from the current detector, or
    **Start from scratch** (40 minutes; recommended only with about 2,000 labeled frames from two
-   or more games). Every 10th labeled piece is held out.
+   or more games). Every 10th labeled piece is held out: it is never trained on, and after each
+   round of training the detector is tested on these frames over the whole rink. The best round
+   is kept (from the current detector: only if it beats the start).
 3. **Compare and choose.** After training, the new and the current detector are compared on the
-   held-out frames (balls found, false alarms). The new one is saved as `ball_<date>.pt` and is
+   held-out frames (balls found, false alarms; *better* = higher F1 score, which counts both). The new one is saved as `ball_<date>.pt` and is
    only used when you press **Use this network** (highlighted when it was better). **Back to the
    default ball detector** undoes that. Then run *Ball detection* again for the games.
 

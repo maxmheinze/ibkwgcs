@@ -130,8 +130,18 @@ class TestBallLabels(Base):
         self.assertEqual(BT.held_out(d), {9})
         d["segments"], d["labels"] = d["segments"][:3], {"0": "hidden", "100": "hidden", "200": "hidden"}
         self.assertEqual(BT.held_out(d), {2})
+        # best threshold: a network with lower scores but the same ranking gets the same F1
+        R = np.array([[.9, 1, 1], [.8, 1, 1], [.6, 0, 0], [.4, 1, 1], [.2, 0, 0]], float)
+        low = R.copy()
+        low[:, 0] *= .5
+        self.assertAlmostEqual(BT.best_f1(R)[0], BT.best_f1(low)[0])
+        self.assertLess(BT.best_f1(low)[1], BT.best_f1(R)[1])
         self.assertTrue(BT.better({"new": {"hits": 10, "false_alarms": 0}, "current": {"hits": 9, "false_alarms": 0}}))
         self.assertFalse(BT.better({"new": {"hits": 10, "false_alarms": 4}, "current": {"hits": 9, "false_alarms": 0}}))
+        S = BT.summary(R, 0.5)      # hits .9 .8, false alarm .6, missed .4
+        self.assertEqual((S["visible"], S["hits"], S["detections"], S["false_alarms"]), (3, 2, 3, 1))
+        self.assertAlmostEqual(S["f1"], round(4 / 6, 3))
+        self.assertTrue(BT.better({"new": {"hits": 9, "false_alarms": 0, "f1": .7}, "current": {"hits": 10, "false_alarms": 0, "f1": .6}}))
 
 
 if __name__ == "__main__":

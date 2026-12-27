@@ -36,7 +36,8 @@ from .detect import band, build_net
 SEG_S = 2.0
 WIN, CROP, SIGMA = 320, 256, 2.0
 TOL = 10.0                  # a hit: the top peak within this many pixels of the label
-THR = 0.5                   # a detection: top peak score at least this
+THR = 0.5                   # a detection: top peak score at least this (comparison default)
+REF_THR = 0.3               # from scratch, no current network: best threshold put here (where ours is)
 RECOMMEND_SCRATCH = 2000    # labeled frames advised before training from scratch
 RECOMMEND_TUNE = 500
 
@@ -413,26 +414,23 @@ class Windows:
         return x, tgt[None], np.array([bx if has else -1.0, by if has else -1.0], np.float32)
 
 
-def _window_f1(torch, net, loader, dev, tol=6.0):
-    net.eval()
-    tp = fp = fn = 0
-    with torch.no_grad():
-        for x, _, b in loader:
-            p = torch.sigmoid(net(x.to(dev))).flatten(1)
-            sc, idx = p.max(1)
-            W = x.shape[-1]
-            for s, i, bb in zip(sc.cpu().numpy(), idx.cpu().numpy(), b.numpy()):
-                det, ok = s >= THR, bb[0] >= 0 and math.hypot(i % W - bb[0], i // W - bb[1]) <= tol
-                if det and ok:
-                    tp += 1
-                elif det:
-                    fp += 1
-                    fn += bb[0] >= 0
-                elif bb[0] >= 0:
-                    fn += 1
-    net.train()
-    pr, rc = tp / max(1, tp + fp), tp / max(1, tp + fn)
-    return 2 * pr * rc / max(1e-9, pr + rc)
+def best_f1(R):
+    """(F1, threshold) at the best detection threshold: training shifts the score scale, so a fixed
+    threshold would judge a network by its calibration instead of how well it finds the ball"""
+    best = (0.0, THR)
+    for th in np.arange(0.05, 0.951, 0.025):
+        det = R[:, 0] >= th
+        tp = float((det & (R[:, 2] > 0)).sum())
+        fp, fn = float(det.sum()) - tp, float(R[:, 1].sum()) - tp
+        f1 = 2 * tp / max(1.0, 2 * tp + fp + fn)
+        if f1 > best[0]:
+            best = (f1, float(th))
+    return best
+
+
+def _logit(p):
+    p = min(max(p, 1e-4), 1 - 1e-4)
+    return math.log(p / (1 - p))
 
 
 def _load_net(torch, path, dev):
@@ -457,48 +455,63 @@ def _heat(torch, net, trip, dev, tile=1280, pad=64):
     return out[:H, :W].numpy()
 
 
-def evaluate(games, nets, log=print):
-    """the held-out frames of the games, full rink band, top peak per frame, for each network:
-    {name: {frames, visible, hits, detections, false_alarms (detections on frames without a visible
-    ball), recall, precision}}"""
-    import cv2
-    import torch
-    d_ = hw.device()
-    dev = torch.device(d_ if d_ in ("mps", "cuda") else "cpu")
-    loaded = {k: _load_net(torch, p, dev).eval() for k, p in nets.items() if p}
-    res = {k: {"frames": 0, "visible": 0, "hits": 0, "detections": 0, "false_alarms": 0} for k in loaded}
+def _held_frames(games):
+    """the held-out labeled frames of the games on the full rink band: [(jpegs, rows, band top)] per
+    segment (kept as JPEGs, decoded when scored)"""
+    out = []
     for game in games:
         d = load(game)
         rows = _usable(d)
         segs = {s["id"]: s for s in d["segments"]}
         y0 = band(game, ffmpeg.probe(game.path("video"))["height"])[0]
         for sid in sorted(held_out(d)):
-            imgs = [cv2.imdecode(np.frombuffer(b, np.uint8), cv2.IMREAD_COLOR) for b in _decode(game, segs[sid])]
-            n = len(imgs)
-            for i, f, v in rows.get(sid, []):
-                if i >= n:
-                    continue
-                trip = [imgs[max(0, i - 1)], imgs[i], imgs[min(n - 1, i + 1)]]
-                vis = isinstance(v, list)
-                for k, net in loaded.items():
-                    hm = _heat(torch, net, trip, dev)
-                    j = int(hm.argmax())
-                    y, x = divmod(j, hm.shape[1])
-                    sc = float(hm.flat[j])
-                    r = res[k]
-                    r["frames"] += 1
-                    r["visible"] += vis
-                    if sc >= THR:
-                        r["detections"] += 1
-                        if vis and math.hypot(x - v[0], y + y0 - v[1]) <= TOL:
-                            r["hits"] += 1
-                        elif not vis:
-                            r["false_alarms"] += 1
-        log(f"  compared on {game.id}")
-    for r in res.values():
-        r["recall"] = round(r["hits"] / max(1, r["visible"]), 3)
-        r["precision"] = round(r["hits"] / max(1, r["detections"]), 3)
-    return res
+            if rows.get(sid):
+                out.append((_decode(game, segs[sid]), rows[sid], y0))
+    return out
+
+
+def _frame_scores(torch, net, held, dev):
+    """(top score, ball visible, top peak on the ball) per held-out frame, scored on the full rink
+    band as the detection step sees it"""
+    import cv2
+    was = net.training
+    net.eval()
+    out = []
+    for jpegs, rows, y0 in held:
+        imgs = [cv2.imdecode(np.frombuffer(b, np.uint8), cv2.IMREAD_COLOR) for b in jpegs]
+        n = len(imgs)
+        for i, f, v in rows:
+            if i >= n:
+                continue
+            hm = _heat(torch, net, [imgs[max(0, i - 1)], imgs[i], imgs[min(n - 1, i + 1)]], dev)
+            j = int(hm.argmax())
+            y, x = divmod(j, hm.shape[1])
+            vis = isinstance(v, list)
+            out.append((float(hm.flat[j]), vis, vis and math.hypot(x - v[0], y + y0 - v[1]) <= TOL))
+    net.train(was)
+    return np.array(out, float).reshape(-1, 3)
+
+
+def summary(R, thr):
+    """counts at a threshold from _frame_scores rows; false alarms = detections on frames without a
+    visible ball, F1 also counts detections in the wrong place"""
+    det, vis, on = R[:, 0] >= thr, R[:, 1] > 0, R[:, 2] > 0
+    hits, dets = int((det & on).sum()), int(det.sum())
+    nvis = int(vis.sum())
+    return {"frames": len(R), "visible": nvis, "hits": hits, "detections": dets,
+            "false_alarms": int((det & ~vis).sum()), "recall": round(hits / max(1, nvis), 3),
+            "precision": round(hits / max(1, dets), 3),
+            "f1": round(2 * hits / max(1, 2 * hits + (dets - hits) + (nvis - hits)), 3)}
+
+
+def evaluate(games, nets, log=print, thr=THR):
+    """the held-out frames of the games, full rink band, top peak per frame, for each network:
+    {name: summary()}"""
+    import torch
+    d_ = hw.device()
+    dev = torch.device(d_ if d_ in ("mps", "cuda") else "cpu")
+    held = _held_frames(games)
+    return {k: summary(_frame_scores(torch, _load_net(torch, p, dev), held, dev), thr) for k, p in nets.items() if p}
 
 
 def train(cfg, games, minutes=None, fresh=False, dest=None, batch=16, lr=None, workers=None, log=print):
@@ -531,21 +544,23 @@ def train(cfg, games, minutes=None, fresh=False, dest=None, batch=16, lr=None, w
     workers = workers if workers is not None else (4 if d_ != "cpu" else 2)
     dl = torch.utils.data.DataLoader(Windows(train_items, True), batch_size=batch, shuffle=True, drop_last=True,
                                      num_workers=workers, persistent_workers=workers > 0)
-    vl = torch.utils.data.DataLoader(Windows(val_items, False), batch_size=16, num_workers=workers) if val_items else None
+    held = _held_frames(games)       # rounds are judged on these, as the detection step sees the rink
     net = _load_net(torch, start, dev)
     net.train()
     log(f"training {'from the current network' if start else 'from scratch'}: {len(train_items)} windows, "
-        f"{len(val_items)} held out, {minutes:g} min on {d_}")
+        f"{sum(len(r) for _, r, _ in held)} held-out frames, {minutes:g} min on {d_}")
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M")
     dest = Path(dest) if dest else cfg.models_dir / f"ball_{stamp}.pt"
     dest.parent.mkdir(parents=True, exist_ok=True)
     opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
     meta = {"games": [g.id for g in games], "from": str(start) if start else "scratch"}
-    best = -1.0
-    if start and vl:        # fine-tuning keeps the starting point unless a round beats it
-        best = _window_f1(torch, net, vl, dev)
-        torch.save({"state": net.state_dict(), "epoch": 0, **meta}, dest)
-        log(f"  start: held-out F1 {best:.2f}")
+    best, t_ref = -1.0, REF_THR
+    if held and cur.exists():   # the current network's best threshold: the score scale to keep
+        f1c, t_ref = best_f1(_frame_scores(torch, net if start else _load_net(torch, cur, dev), held, dev))
+        log(f"  current network: held-out F1 {f1c:.2f} at threshold {t_ref:.2f}")
+        if start:               # fine-tuning keeps the starting point unless a round beats it
+            best = f1c
+            torch.save({"state": net.state_dict(), "epoch": 0, **meta}, dest)
     t0, ep, budget = time.time(), 0, minutes * 60
     while time.time() - t0 < budget:
         ep += 1
@@ -562,16 +577,31 @@ def train(cfg, games, minutes=None, fresh=False, dest=None, batch=16, lr=None, w
             opt.step()
             if time.time() - t0 >= budget:
                 break
-        f1 = _window_f1(torch, net, vl, dev) if vl else 0.0
-        if f1 > best or not vl:
+        f1 = best_f1(_frame_scores(torch, net, held, dev))[0] if held else 0.0
+        if f1 > best or not held:
             best = f1
             torch.save({"state": net.state_dict(), "epoch": ep, **meta}, dest)
         log(f"  round {ep}: {(time.time() - t0) / 60:.1f} of {minutes:g} min, held-out F1 {f1:.2f}")
+    # the later ball steps (path, flights) use score levels of the current network: shift the new
+    # one's output so its best threshold sits where the current network's best threshold is
+    calib = None
+    if held:
+        ck = torch.load(dest, map_location="cpu", weights_only=False)
+        net = _load_net(torch, None, dev)
+        net.load_state_dict(ck["state"])
+        t_new = best_f1(_frame_scores(torch, net, held, dev))[1]
+        shift = _logit(t_ref) - _logit(t_new)
+        net.head.bias.data += shift
+        calib = {"best_threshold": round(t_new, 3), "aligned_to": round(t_ref, 3), "logit_shift": round(shift, 3)}
+        torch.save({**ck, "state": net.state_dict(), "calibration": calib}, dest)
+        log(f"  score scale aligned: best threshold {t_new:.2f} -> {t_ref:.2f}")
     log("comparing the new network with the current one on the held-out frames")
-    cmp_ = evaluate(games, {"new": dest, **({"current": cur} if cur.exists() else {})}, log)
+    nets = {"new": dest, **({"current": cur} if cur.exists() else {})}
+    cmp_ = {k: summary(_frame_scores(torch, _load_net(torch, p, dev), held, dev), t_ref) for k, p in nets.items()} if held else {}
     report = {"network": str(dest), "made": dt.datetime.now().isoformat(timespec="seconds"), "minutes": minutes,
               "fresh": start is None, "labeled_frames": n_lab, "train_windows": len(train_items),
-              "held_out_windows": len(val_items), "best_window_f1": round(best, 3), "compare": cmp_, **meta}
+              "held_out_windows": len(val_items), "best_f1": round(best, 3), "compare": cmp_,
+              "threshold": round(t_ref, 3), "calibration": calib, **meta}
     report["better"] = better(cmp_)
     dest.with_suffix(".json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     n, c = cmp_.get("new", {}), cmp_.get("current")
@@ -582,12 +612,15 @@ def train(cfg, games, minutes=None, fresh=False, dest=None, batch=16, lr=None, w
 
 
 def better(cmp_):
-    """is the new network better on the held-out frames: more hits, false alarms counted against"""
+    """is the new network better on the held-out frames: higher F1 at the shared threshold (older
+    reports: more hits, false alarms counted against)"""
     n, c = cmp_.get("new"), cmp_.get("current")
     if not n:
         return False
     if not c:
         return True
+    if "f1" in n and "f1" in c:
+        return n["f1"] > c["f1"]
     return (n["hits"] - 0.5 * n["false_alarms"]) > (c["hits"] - 0.5 * c["false_alarms"])
 
 
